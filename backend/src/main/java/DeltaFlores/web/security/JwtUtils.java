@@ -25,7 +25,7 @@ public class JwtUtils {
     @Value("${jwt.expiration.ms}")
     private long jwtExpirationMs;
 
-    @Value("${jwt.refresh.expiration.ms:604800000}")
+    @Value("${jwt.refresh.expiration.ms:2592000000}")
     private long refreshExpirationMs;
 
     // --- Token type constants ---
@@ -101,7 +101,7 @@ public class JwtUtils {
     // --- Refresh Token ---
 
     /**
-     * Generate long-lived refresh token (default 7 days).
+     * Generate long-lived refresh token (default 30 days via jwt.refresh.expiration.ms).
      * Stored in HttpOnly cookie, never exposed to JS.
      */
     public String generateRefreshToken(UserDetails userDetails) {
@@ -123,6 +123,15 @@ public class JwtUtils {
      * Used when creating a new session on login.
      */
     public String generateRefreshToken(UserDetails userDetails, UUID sessionId) {
+        return generateRefreshToken(userDetails, sessionId,
+                new Date(System.currentTimeMillis() + refreshExpirationMs));
+    }
+
+    /**
+     * Generate refresh token with embedded session_id and an explicit expiration.
+     * Used when migrating a legacy token: the new token must not outlive the legacy one.
+     */
+    public String generateRefreshToken(UserDetails userDetails, UUID sessionId, Date expiration) {
         Map<String, Object> claims = new HashMap<>();
         if (!userDetails.getAuthorities().isEmpty()) {
             String role = userDetails.getAuthorities().iterator().next().getAuthority();
@@ -134,17 +143,26 @@ public class JwtUtils {
         claims.put("token_type", TOKEN_TYPE_REFRESH);
         claims.put("session_id", sessionId.toString());
 
-        return createToken(claims, userDetails.getUsername(), refreshExpirationMs);
+        return createToken(claims, userDetails.getUsername(), expiration);
+    }
+
+    /** Refresh token lifetime in seconds; single source of truth for cookie max-age. */
+    public int getRefreshExpirationSeconds() {
+        return (int) (refreshExpirationMs / 1000);
     }
 
     // --- Token creation ---
 
     private String createToken(Map<String, Object> claims, String subject, long expirationMs) {
+        return createToken(claims, subject, new Date(System.currentTimeMillis() + expirationMs));
+    }
+
+    private String createToken(Map<String, Object> claims, String subject, Date expiration) {
         return Jwts.builder()
                 .setClaims(claims)
                 .setSubject(subject)
                 .setIssuedAt(new Date(System.currentTimeMillis()))
-                .setExpiration(new Date(System.currentTimeMillis() + expirationMs))
+                .setExpiration(expiration)
                 .signWith(getSigningKey(), SignatureAlgorithm.HS256)
                 .compact();
     }

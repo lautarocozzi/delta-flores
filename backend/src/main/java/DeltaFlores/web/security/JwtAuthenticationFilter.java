@@ -1,7 +1,6 @@
 package DeltaFlores.web.security;
 
 import DeltaFlores.web.dto.LoginRequestDto;
-import DeltaFlores.web.entities.UserSession;
 import DeltaFlores.web.service.SessionService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
@@ -73,22 +72,17 @@ public class JwtAuthenticationFilter extends UsernamePasswordAuthenticationFilte
         // Generate access token (short-lived, 30min default)
         String accessToken = jwtUtils.generateAccessToken(userPrincipal);
 
-        // Create session (generates UUID, saves with placeholder hash)
+        // Create (or reuse per device) the session and store the refresh token hash atomically
         Long userId = ((CustomUserDetails) userPrincipal).getId();
-        UserSession session = sessionService.createSession(userId, "", request);
-
-        // Generate refresh token with embedded session_id (uses the session's UUID)
-        String refreshToken = jwtUtils.generateRefreshToken(userPrincipal, session.getId());
-
-        // Update session with the real refresh token hash
-        sessionService.updateSessionHash(session, refreshToken);
+        String refreshToken = sessionService.createSessionWithToken(userId, request, true,
+                sessionId -> jwtUtils.generateRefreshToken(userPrincipal, sessionId));
 
         // Set refresh token in HttpOnly cookie (never exposed to JavaScript)
         Cookie refreshCookie = new Cookie("refresh_token", refreshToken);
         refreshCookie.setHttpOnly(true);
         refreshCookie.setSecure(request.isSecure());
         refreshCookie.setPath("/");
-        refreshCookie.setMaxAge(7 * 24 * 60 * 60); // 7 days
+        refreshCookie.setMaxAge(jwtUtils.getRefreshExpirationSeconds());
         refreshCookie.setAttribute("SameSite", "Lax"); // Lax for refresh flow
         response.addCookie(refreshCookie);
 

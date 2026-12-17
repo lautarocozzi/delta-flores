@@ -65,8 +65,11 @@ Chain strategy: pending
 
 ## Phase 6: Integration Verification
 
-- [ ] 6.1 End-to-end: login → session created in DB → list shows it → revoke → refresh with revoked token returns 401 → revoke-all leaves only current session.
-- [ ] 6.2 Legacy token test: existing refresh token (no `session_id`) still works for refresh, no session validation triggered.
+- [x] 6.1 End-to-end: login → session created in DB → list shows it → revoke → refresh with revoked token returns 401 → revoke-all leaves only current session.
+- [x] 6.2 Legacy token test: existing refresh token (no `session_id`) is migrated on refresh: 200, one new session row, new refresh cookie carries matching `session_id`, and a follow-up refresh with the new cookie works. (Spec changed from "skip validation" to "migrate" by user decision.)
+- [x] 6.3 Legacy migration with an existing same-UA session keeps that session valid and adds a new row.
+- [x] 6.4 Legacy token of a deleted user: 401, cookie cleared, no session created.
+- [x] 6.5 Migrated refresh token expiry equals the legacy token's `exp` (cookie max-age capped).
 
 ---
 
