@@ -5,6 +5,8 @@ import DeltaFlores.web.dto.SalaDto;
 import DeltaFlores.web.dto.ZonaDto;
 import DeltaFlores.web.entities.*;
 import DeltaFlores.web.repository.*;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +42,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 @Rollback
 class ZonaControllerTest {
+
+    @PersistenceContext
+    private EntityManager em;
 
     @Autowired
     private MockMvc mockMvc;
@@ -188,6 +193,13 @@ class ZonaControllerTest {
         if (salaColaboradorRepository.findBySalaIdAndUserId(sala.getId(), user.getId()).isEmpty()) {
             salaColaboradorRepository.save(new SalaColaborador(sala, user, TipoColaborador.EDITOR));
         }
+    }
+
+    private PlantaDto getPlantaDto(Long id) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/plantas/{id}", id))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readValue(result.getResponse().getContentAsString(), PlantaDto.class);
     }
 
     // =========================================================================
@@ -346,6 +358,22 @@ class ZonaControllerTest {
 
         @Test
         @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("should keep the stored ubicacion column when the zona is deleted")
+        void testDeleteZonaKeepsUbicacion() throws Exception {
+            mockMvc.perform(delete("/api/zonas/{id}", testZona.getId()))
+                    .andExpect(status().isNoContent());
+
+            em.flush();
+            em.clear();
+            Planta updatedPlanta = plantaRepository.findById(testPlanta.getId()).orElseThrow();
+            assertThat(updatedPlanta.getUbicacion()).isEqualTo("Zona-A-F3-C2");
+
+            // API hides the stale string for unplaced plants
+            assertThat(getPlantaDto(testPlanta.getId()).getUbicacion()).isEmpty();
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("should delete zona and nullify planta references")
         void testDeleteZonaNullifiesPlantReferences() throws Exception {
             // Push to DB and detach so the service loads a realistic persistent state
@@ -428,6 +456,186 @@ class ZonaControllerTest {
         void testGetPlantasByZonaNotFound() throws Exception {
             mockMvc.perform(get("/api/zonas/{zonaId}/plantas", 99999L))
                     .andExpect(status().isNotFound());
+        }
+    }
+
+    // =========================================================================
+    // Derived-only ubicacion (unplaced-plants)
+    // =========================================================================
+
+    @Nested
+    @DisplayName("ubicacion is derived, never free text")
+    class DerivedUbicacion {
+
+        private PlantaDto plantaDto(String ubicacion, Long zonaId, Integer col, Integer fila) {
+            PlantaDto dto = new PlantaDto();
+            dto.setNombre("Planta derivada");
+            dto.setEtapa(NuevaEtapa.VEGETACION);
+            dto.setSalaId(testSala.getId());
+            dto.setCepaId(testCepa.getId());
+            dto.setUbicacion(ubicacion);
+            dto.setZonaId(zonaId);
+            dto.setColumnaEnZona(col);
+            dto.setFilaEnZona(fila);
+            return dto;
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("updateUbicacion(null) keeps the stored ubicacion column")
+        void testUnassignKeepsUbicacion() throws Exception {
+            MvcResult res = mockMvc.perform(put("/api/plantas/{id}/ubicacion", testPlanta.getId())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"zonaId\":null}"))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            assertThat(objectMapper.readValue(res.getResponse().getContentAsString(), PlantaDto.class)
+                    .getUbicacion()).isEmpty();
+
+            em.flush();
+            em.clear();
+            Planta updated = plantaRepository.findById(testPlanta.getId()).orElseThrow();
+            assertThat(updated.getZona()).isNull();
+            assertThat(updated.getUbicacion()).isEqualTo("Zona-A-F3-C2");
+            assertThat(getPlantaDto(testPlanta.getId()).getUbicacion()).isEmpty();
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("POST ignores free-text ubicacion and derives it from zona/col/fila")
+        void testCreateIgnoresFreeTextWithZona() throws Exception {
+            MvcResult result = mockMvc.perform(post("/api/plantas")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    plantaDto("estante raro", testZona.getId(), 3, 3))))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+
+            PlantaDto created = objectMapper.readValue(result.getResponse().getContentAsString(), PlantaDto.class);
+            assertThat(created.getUbicacion()).isEqualTo("Zona-A-F4-C4");
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("POST without zona ignores free text and stores an empty ubicacion")
+        void testCreateIgnoresFreeTextWithoutZona() throws Exception {
+            MvcResult result = mockMvc.perform(post("/api/plantas")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    plantaDto("estante raro", null, null, null))))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+
+            PlantaDto created = objectMapper.readValue(result.getResponse().getContentAsString(), PlantaDto.class);
+            assertThat(created.getZonaId()).isNull();
+            Planta stored = plantaRepository.findById(created.getId()).orElseThrow();
+            assertThat(stored.getUbicacion()).isEmpty();
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("PUT without zona does not overwrite a stored legacy ubicacion")
+        void testUpdateWithoutZonaPreservesLegacy() throws Exception {
+            Planta legacy = new Planta();
+            legacy.setNombre("Planta legacy");
+            legacy.setUser(adminUser);
+            legacy.setCepa(testCepa);
+            legacy.setSala(testSala);
+            legacy.setEtapa(NuevaEtapa.VEGETACION);
+            legacy.setUbicacion("Sala X / Zona");
+            legacy = plantaRepository.save(legacy);
+
+            PlantaDto dto = plantaDto("otro texto", null, null, null);
+            dto.setNombre("Planta legacy editada");
+
+            mockMvc.perform(put("/api/plantas/{id}", legacy.getId())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(dto)))
+                    .andExpect(status().isOk());
+
+            Planta updated = plantaRepository.findById(legacy.getId()).orElseThrow();
+            assertThat(updated.getNombre()).isEqualTo("Planta legacy editada");
+            assertThat(updated.getUbicacion()).isEqualTo("Sala X / Zona");
+        }
+
+        private Planta placedPlanta(String nombre, int col, int fila) {
+            Planta p = new Planta();
+            p.setNombre(nombre);
+            p.setUser(adminUser);
+            p.setCepa(testCepa);
+            p.setSala(testSala);
+            p.setEtapa(NuevaEtapa.VEGETACION);
+            p.setZona(testZona);
+            p.setColumnaEnZona(col);
+            p.setFilaEnZona(fila);
+            p.setUbicacion("stale");
+            return plantaRepository.save(p);
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("PUT on a placed plant ignores junk ubicacion and re-derives it")
+        void testUpdatePlacedPlantRederives() throws Exception {
+            PlantaDto dto = plantaDto("junk", testZona.getId(), 1, 2);
+            dto.setNombre("Test Planta Zona");
+
+            mockMvc.perform(put("/api/plantas/{id}", testPlanta.getId())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(dto)))
+                    .andExpect(status().isOk());
+
+            em.flush();
+            em.clear();
+            assertThat(plantaRepository.findById(testPlanta.getId()).orElseThrow().getUbicacion())
+                    .isEqualTo("Zona-A-F3-C2");
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("swap of two placed plants re-derives both persisted ubicaciones")
+        void testSwapTwoPlacedPlants() throws Exception {
+            Planta other = placedPlanta("Otra planta", 3, 0);
+            em.flush();
+
+            mockMvc.perform(put("/api/plantas/{a}/swap/{b}", testPlanta.getId(), other.getId()))
+                    .andExpect(status().isOk());
+
+            em.flush();
+            em.clear();
+            assertThat(plantaRepository.findById(testPlanta.getId()).orElseThrow().getUbicacion())
+                    .isEqualTo("Zona-A-F1-C4");
+            assertThat(plantaRepository.findById(other.getId()).orElseThrow().getUbicacion())
+                    .isEqualTo("Zona-A-F3-C2");
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("swap of a placed and an unplaced plant derives the placed one and hides the other")
+        void testSwapPlacedWithUnplaced() throws Exception {
+            Planta unplaced = new Planta();
+            unplaced.setNombre("Sin ubicar");
+            unplaced.setUser(adminUser);
+            unplaced.setCepa(testCepa);
+            unplaced.setSala(testSala);
+            unplaced.setEtapa(NuevaEtapa.VEGETACION);
+            unplaced.setUbicacion("legacy raro");
+            unplaced = plantaRepository.save(unplaced);
+            em.flush();
+
+            mockMvc.perform(put("/api/plantas/{a}/swap/{b}", testPlanta.getId(), unplaced.getId()))
+                    .andExpect(status().isOk());
+
+            em.flush();
+            em.clear();
+            Planta nowPlaced = plantaRepository.findById(unplaced.getId()).orElseThrow();
+            assertThat(nowPlaced.getZona()).isNotNull();
+            assertThat(nowPlaced.getUbicacion()).isEqualTo("Zona-A-F3-C2");
+
+            Planta nowUnplaced = plantaRepository.findById(testPlanta.getId()).orElseThrow();
+            assertThat(nowUnplaced.getZona()).isNull();
+            assertThat(nowUnplaced.getUbicacion()).isEqualTo("Zona-A-F3-C2"); // column kept
+            assertThat(getPlantaDto(testPlanta.getId()).getUbicacion()).isEmpty();
+            assertThat(getPlantaDto(unplaced.getId()).getUbicacion()).isEqualTo("Zona-A-F3-C2");
         }
     }
 }

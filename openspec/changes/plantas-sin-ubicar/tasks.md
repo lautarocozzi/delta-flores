@@ -17,17 +17,18 @@ Comandos de verificación:
 
 Rama: `feat/plantas-sin-ubicar-1a-derivacion`
 
-- [ ] 1a.1 `DtoMapper.java`: borrar línea 171 (`setUbicacion(dto.ubicacion)`); con `zona == null` anular col/fila; agregar `derivarUbicacion(Planta)`. `UP-3`
-- [ ] 1a.2 `DtoMapper.plantaToPlantaDto`: devolver `ubicacion` derivada si `zona != null`. `UP-3`
-- [ ] 1a.3 `PlantaService.java`: create deriva (o `""` sin zona); update deriva solo con zona (preserva legacy); `updateUbicacion(null)` no toca `ubicacion`; swap deriva ambas. `UP-1`, `UP-3`
-- [ ] 1a.4 `usePlantas.ts` + `SalaZoneContext.tsx`: exponer `sinUbicar`; `getByUbicacion` por campos (`zonaId != null`). `UP-2`, `UP-4`
-- [ ] 1a.5 `lib/plantLocation.ts` (nuevo): `isUnplaced`, `formatPlantLocation`; usar en `PlantProfile.tsx:114` y `PlantListView.tsx:73`. `UP-2`
-- [ ] 1a.6 `NewPlantForm.tsx` y `FormularioPlanta.tsx`: sacar schema/default/payload/inputs de `ubicacion`; hint read-only "Sin ubicar". `UP-3`
-- [ ] 1a.7 Tests: `ZonaControllerTest` (+3: delete y `updateUbicacion(null)` conservan columna; POST con `"estante raro"` con/sin zona; PUT sin zona no pisa legacy) y `DtoMapperTest` (+2: derivación, swap regenera). `UP-1`, `UP-2`, `UP-3`
+- [x] 1a.1 `DtoMapper.java`: borrar línea 171 (`setUbicacion(dto.ubicacion)`); con `zona == null` anular col/fila; agregar `derivarUbicacion(Planta)`. `UP-3`
+- [x] 1a.2 `DtoMapper.plantaToPlantaDto`: devolver `ubicacion` derivada si `zona != null`. `UP-3`
+- [x] 1a.3 `PlantaService.java`: create deriva (o `""` sin zona); update deriva solo con zona (preserva legacy); `updateUbicacion(null)` no toca `ubicacion`; swap deriva ambas. `UP-1`, `UP-3`
+- [x] 1a.4 `usePlantas.ts` + `SalaZoneContext.tsx`: exponer `sinUbicar`; `getByUbicacion` por campos (`zonaId != null`). `UP-2`, `UP-4`
+- [x] 1a.5 `lib/plantLocation.ts` (nuevo): `isUnplaced`, `formatPlantLocation`; usar en `PlantProfile.tsx:114` y `PlantListView.tsx:73`. `UP-2`
+- [x] 1a.6 `NewPlantForm.tsx` y `FormularioPlanta.tsx`: sacar schema/default/payload/inputs de `ubicacion`; hint read-only "Sin ubicar". `UP-3`
+- [x] 1a.7 Tests: `ZonaControllerTest` (+3: delete y `updateUbicacion(null)` conservan columna; POST con `"estante raro"` con/sin zona; PUT sin zona no pisa legacy) y `DtoMapperTest` (+2: derivación, swap regenera). `UP-1`, `UP-2`, `UP-3`
 
 Verificación: `-Dtest=ZonaControllerTest,DtoMapperTest` + tsc/build.
 Commits: `fix(backend): derivar ubicacion de zona/col/fila e ignorar texto libre`; `refactor(frontend): quitar input de ubicacion y mostrar Sin ubicar`.
 Forecast: 180-220 líneas, riesgo Bajo.
+Notas de PR (1a): la API devuelve `ubicacion = ""` para plantas sin zona (la columna en DB no se toca). Pre-existente y sin cambios: un PUT sin `zonaId` desasigna una planta ubicada.
 
 ## PR 1b — Bandeja y filtro (base: rama de 1a)
 

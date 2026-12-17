@@ -11,6 +11,7 @@ interface SalaZoneContextValue {
   plantas: PlantaDto[];
   plantasLoading: boolean;
   byZona: (zonaId: number) => PlantaDto[];
+  sinUbicar: PlantaDto[];
   getByUbicacion: (zonaNombre: string, fila: number, col: number) => PlantaDto | undefined;
   /** All possible grid positions for a zone */
   getGridPositions: (zona: ZonaDto) => Array<{ col: number; fila: number; ubicacion: string }>;
@@ -31,7 +32,7 @@ export function SalaZoneProvider({ salaId, children }: { salaId: number; childre
     staleTime: 1000 * 60 * 5,
   });
 
-  const { plantas, isLoading: plantasLoading, byZona, getByUbicacion } = usePlantas(salaId);
+  const { plantas, isLoading: plantasLoading, byZona, sinUbicar, getByUbicacion } = usePlantas(salaId);
 
   const getGridPositions = useMemo(
     () =>
@@ -95,12 +96,13 @@ export function SalaZoneProvider({ salaId, children }: { salaId: number; childre
       plantas,
       plantasLoading,
       byZona,
+      sinUbicar,
       getByUbicacion,
       getGridPositions,
       getAvailablePositions,
       invalidate,
     }),
-    [salaId, zonas, zonasLoading, plantas, plantasLoading, byZona, getByUbicacion, getGridPositions, getAvailablePositions, invalidate],
+    [salaId, zonas, zonasLoading, plantas, plantasLoading, byZona, sinUbicar, getByUbicacion, getGridPositions, getAvailablePositions, invalidate],
   );
 
   return <SalaZoneContext.Provider value={value}>{children}</SalaZoneContext.Provider>;

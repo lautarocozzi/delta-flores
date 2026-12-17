@@ -155,15 +155,12 @@ public class PlantaService {
                         "La celda (" + plantaDto.getColumnaEnZona() + ", " + plantaDto.getFilaEnZona() +
                         ") ya está ocupada en la zona '" + zona.getNombre() + "'.");
             }
-
-            // Auto-generate ubicacion
-            String ubicacion = DtoMapper.generarUbicacion(
-                    zona.getNombre(),
-                    plantaDto.getColumnaEnZona(), plantaDto.getFilaEnZona());
-            plantaDto.setUbicacion(ubicacion);
         }
 
         Planta planta = DtoMapper.plantaDtoToPlanta(new Planta(), plantaDto, cepa, sala, zona);
+        // ubicacion is derived-only; free text from the client is ignored
+        String derivada = DtoMapper.derivarUbicacion(planta);
+        planta.setUbicacion(derivada != null ? derivada : "");
         planta.setUser(currentUser); // Set owner
 
         Planta savedPlanta = plantaRepository.save(planta);
@@ -285,6 +282,11 @@ public class PlantaService {
 
         // Use the mapper to update the entity with the resolved zona
         Planta updatedPlanta = DtoMapper.plantaDtoToPlanta(existingPlanta, plantaDto, cepa, sala, zona);
+        // Derive only when placed; without a zona the stored legacy value is preserved
+        String derivada = DtoMapper.derivarUbicacion(updatedPlanta);
+        if (derivada != null) {
+            updatedPlanta.setUbicacion(derivada);
+        }
         
         plantaRepository.save(updatedPlanta);
         log.info("Planta con ID: {} actualizada con éxito.", updatedPlanta.getId());
@@ -328,11 +330,10 @@ public class PlantaService {
                     zona.getNombre(), columna, fila);
             planta.setUbicacion(ubicacion);
         } else {
-            // Removing from grid: clear grid fields and reset ubicacion
+            // Removing from grid: clear grid fields; the stored ubicacion is kept (legacy data)
             planta.setZona(null);
             planta.setColumnaEnZona(null);
             planta.setFilaEnZona(null);
-            planta.setUbicacion("");
         }
 
         Planta savedPlanta = plantaRepository.save(planta);
@@ -447,6 +448,13 @@ public class PlantaService {
                         p2.setZona(tempZona);
                         p2.setColumnaEnZona(tempCol);
                         p2.setFilaEnZona(tempFila);
+
+                        for (Planta p : new Planta[] {p1, p2}) {
+                            String derivada = DtoMapper.derivarUbicacion(p);
+                            if (derivada != null) {
+                                p.setUbicacion(derivada);
+                            }
+                        }
 
                         plantaRepository.save(p1);
                         plantaRepository.save(p2);

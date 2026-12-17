@@ -122,7 +122,10 @@ public final class DtoMapper {
         plantaDto.setNombre(planta.getNombre());
         plantaDto.setPublic(planta.isPublic());
         plantaDto.setEtapa(planta.getEtapa());
-        plantaDto.setUbicacion(planta.getUbicacion());
+        // Derived from zona/col/fila when placed; unplaced plants expose "" (the stored
+        // column is kept untouched in the DB so the legacy migration can read it)
+        String derivada = derivarUbicacion(planta);
+        plantaDto.setUbicacion(derivada != null ? derivada : "");
         plantaDto.setImagenUrl(planta.getImagenUrl());
         plantaDto.setProduccion(planta.getProduccion());
         plantaDto.setFechaCreacion(planta.getFechaCreacion());
@@ -168,7 +171,7 @@ public final class DtoMapper {
         planta.setNombre(plantaDto.getNombre());
         planta.setPublic(plantaDto.isPublic());
         planta.setEtapa(plantaDto.getEtapa());
-        planta.setUbicacion(plantaDto.getUbicacion());
+        // ubicacion is derived-only: any free text in the DTO is ignored
         planta.setImagenUrl(plantaDto.getImagenUrl());
         planta.setProduccion(plantaDto.getProduccion());
         planta.setFechaFin(plantaDto.getFechaFin());
@@ -180,11 +183,16 @@ public final class DtoMapper {
         planta.setCepa(cepa);
         planta.setSala(sala);
         planta.setZona(zona);
-        if (plantaDto.getColumnaEnZona() != null) {
-            planta.setColumnaEnZona(plantaDto.getColumnaEnZona());
-        }
-        if (plantaDto.getFilaEnZona() != null) {
-            planta.setFilaEnZona(plantaDto.getFilaEnZona());
+        if (zona == null) {
+            planta.setColumnaEnZona(null);
+            planta.setFilaEnZona(null);
+        } else {
+            if (plantaDto.getColumnaEnZona() != null) {
+                planta.setColumnaEnZona(plantaDto.getColumnaEnZona());
+            }
+            if (plantaDto.getFilaEnZona() != null) {
+                planta.setFilaEnZona(plantaDto.getFilaEnZona());
+            }
         }
 
         return planta;
@@ -218,6 +226,19 @@ public final class DtoMapper {
         return zonaNombre.replaceAll("\\s+", "-")
                 + "-F" + fil
                 + "-C" + col;
+    }
+
+    /**
+     * Derives the ubicacion string from the plant's zone and grid coordinates.
+     *
+     * @return the derived string, or null if the plant has no zone
+     */
+    public static String derivarUbicacion(Planta planta) {
+        if (planta.getZona() == null) {
+            return null;
+        }
+        return generarUbicacion(planta.getZona().getNombre(),
+                planta.getColumnaEnZona(), planta.getFilaEnZona());
     }
 
     // =====================================================================================

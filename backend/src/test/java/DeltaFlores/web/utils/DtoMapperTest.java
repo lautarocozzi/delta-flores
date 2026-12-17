@@ -3,6 +3,7 @@ package DeltaFlores.web.utils;
 import DeltaFlores.web.dto.PlantaDto;
 import DeltaFlores.web.entities.NuevaEtapa;
 import DeltaFlores.web.entities.Planta;
+import DeltaFlores.web.entities.Zona;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -175,6 +176,70 @@ class DtoMapperTest {
             planta.setEtapa(NuevaEtapa.VEGETACION);
             planta.setProduccion(0);
             return planta;
+        }
+    }
+
+    // =========================================================================
+    // derived ubicacion
+    // =========================================================================
+
+    @Nested
+    @DisplayName("derived ubicacion")
+    class DerivedUbicacionTests {
+
+        private Zona zona(String nombre) {
+            Zona z = new Zona();
+            z.setNombre(nombre);
+            return z;
+        }
+
+        @Test
+        @DisplayName("plantaToPlantaDto derives ubicacion from zona/col/fila, ignoring the stored column")
+        void testDtoDerivesFromZona() {
+            Planta planta = new Planta();
+            planta.setNombre("P");
+            planta.setEtapa(NuevaEtapa.VEGETACION);
+            planta.setZona(zona("A"));
+            planta.setColumnaEnZona(2);
+            planta.setFilaEnZona(1);
+            planta.setUbicacion("Sala X / Zona");
+
+            assertEquals("A-F2-C3", DtoMapper.plantaToPlantaDto(planta).getUbicacion());
+        }
+
+        @Test
+        @DisplayName("plantaToPlantaDto returns empty ubicacion when the plant has no zona")
+        void testDtoEmptyWithoutZona() {
+            Planta planta = new Planta();
+            planta.setNombre("P");
+            planta.setEtapa(NuevaEtapa.VEGETACION);
+            planta.setUbicacion("A-F2-C3");
+
+            assertEquals("", DtoMapper.plantaToPlantaDto(planta).getUbicacion());
+            assertEquals("A-F2-C3", planta.getUbicacion(), "entity column untouched");
+            assertNull(DtoMapper.derivarUbicacion(planta));
+        }
+
+        @Test
+        @DisplayName("plantaDtoToPlanta ignores DTO ubicacion and clears col/fila without zona")
+        void testDtoToPlantaIgnoresUbicacionAndClearsCoords() {
+            Planta planta = new Planta();
+            planta.setUbicacion("legacy");
+            planta.setColumnaEnZona(1);
+            planta.setFilaEnZona(1);
+
+            PlantaDto dto = new PlantaDto();
+            dto.setNombre("P");
+            dto.setEtapa(NuevaEtapa.VEGETACION);
+            dto.setUbicacion("texto libre");
+            dto.setColumnaEnZona(3);
+            dto.setFilaEnZona(3);
+
+            DtoMapper.plantaDtoToPlanta(planta, dto, null, null, null);
+
+            assertEquals("legacy", planta.getUbicacion());
+            assertNull(planta.getColumnaEnZona());
+            assertNull(planta.getFilaEnZona());
         }
     }
 }
