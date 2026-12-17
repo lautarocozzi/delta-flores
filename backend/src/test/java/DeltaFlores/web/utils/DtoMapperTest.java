@@ -208,41 +208,16 @@ class DtoMapperTest {
         }
 
         @Test
-        @DisplayName("plantaToPlantaDto returns the stored column when the plant has no zona")
-        void testDtoKeepsStoredWithoutZona() {
+        @DisplayName("plantaToPlantaDto returns empty ubicacion when the plant has no zona")
+        void testDtoEmptyWithoutZona() {
             Planta planta = new Planta();
             planta.setNombre("P");
             planta.setEtapa(NuevaEtapa.VEGETACION);
             planta.setUbicacion("A-F2-C3");
 
-            assertEquals("A-F2-C3", DtoMapper.plantaToPlantaDto(planta).getUbicacion());
+            assertEquals("", DtoMapper.plantaToPlantaDto(planta).getUbicacion());
+            assertEquals("A-F2-C3", planta.getUbicacion(), "entity column untouched");
             assertNull(DtoMapper.derivarUbicacion(planta));
-        }
-
-        @Test
-        @DisplayName("derivarUbicacion regenerates after the plant changes cell (swap)")
-        void testDerivarRegeneratesAfterSwap() {
-            Planta p1 = new Planta();
-            p1.setZona(zona("A"));
-            p1.setColumnaEnZona(0);
-            p1.setFilaEnZona(0);
-            Planta p2 = new Planta();
-            p2.setZona(zona("B"));
-            p2.setColumnaEnZona(1);
-            p2.setFilaEnZona(1);
-
-            assertEquals("A-F1-C1", DtoMapper.derivarUbicacion(p1));
-
-            Zona zonaTmp = p1.getZona();
-            p1.setZona(p2.getZona());
-            p1.setColumnaEnZona(p2.getColumnaEnZona());
-            p1.setFilaEnZona(p2.getFilaEnZona());
-            p2.setZona(zonaTmp);
-            p2.setColumnaEnZona(0);
-            p2.setFilaEnZona(0);
-
-            assertEquals("B-F2-C2", DtoMapper.derivarUbicacion(p1));
-            assertEquals("A-F1-C1", DtoMapper.derivarUbicacion(p2));
         }
 
         @Test

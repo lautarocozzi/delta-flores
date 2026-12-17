@@ -28,6 +28,7 @@ Rama: `feat/plantas-sin-ubicar-1a-derivacion`
 Verificación: `-Dtest=ZonaControllerTest,DtoMapperTest` + tsc/build.
 Commits: `fix(backend): derivar ubicacion de zona/col/fila e ignorar texto libre`; `refactor(frontend): quitar input de ubicacion y mostrar Sin ubicar`.
 Forecast: 180-220 líneas, riesgo Bajo.
+Notas de PR (1a): la API devuelve `ubicacion = ""` para plantas sin zona (la columna en DB no se toca). Pre-existente y sin cambios: un PUT sin `zonaId` desasigna una planta ubicada.
 
 ## PR 1b — Bandeja y filtro (base: rama de 1a)
 

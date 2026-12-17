@@ -122,9 +122,10 @@ public final class DtoMapper {
         plantaDto.setNombre(planta.getNombre());
         plantaDto.setPublic(planta.isPublic());
         plantaDto.setEtapa(planta.getEtapa());
-        // Derived from zona/col/fila when placed; otherwise the stored (legacy) column
+        // Derived from zona/col/fila when placed; unplaced plants expose "" (the stored
+        // column is kept untouched in the DB so the legacy migration can read it)
         String derivada = derivarUbicacion(planta);
-        plantaDto.setUbicacion(derivada != null ? derivada : planta.getUbicacion());
+        plantaDto.setUbicacion(derivada != null ? derivada : "");
         plantaDto.setImagenUrl(planta.getImagenUrl());
         plantaDto.setProduccion(planta.getProduccion());
         plantaDto.setFechaCreacion(planta.getFechaCreacion());
