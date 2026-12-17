@@ -62,6 +62,7 @@ class PlantaRepositoryTest {
 
         testUser = new User();
         testUser.setUsername("planta_repo_test");
+        testUser.setEmail("planta_repo_test@test.local");
         testUser.setPassword(encoder.encode("test"));
         testUser.setNombre("Repo");
         testUser.setApellido("Test");
