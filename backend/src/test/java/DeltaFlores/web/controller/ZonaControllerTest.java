@@ -15,7 +15,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.test.context.support.TestExecutionEvent;
+import org.springframework.security.test.context.support.WithUserDetails;
 import org.springframework.test.annotation.Rollback;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -62,10 +63,17 @@ class ZonaControllerTest {
     private CepaRepository cepaRepository;
 
     @Autowired
+    private SalaColaboradorRepository salaColaboradorRepository;
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     // Shared test data
     private User testUser;
+    private User outsiderUser;
     private User adminUser;
     private Sala testSala;
     private Cepa testCepa;
@@ -78,6 +86,7 @@ class ZonaControllerTest {
         if (!userRepository.findByUsername("zona_test_admin").isPresent()) {
             adminUser = new User();
             adminUser.setUsername("zona_test_admin");
+            adminUser.setEmail("zona_test_admin@test.local");
             adminUser.setPassword(passwordEncoder.encode("test1234"));
             adminUser.setNombre("Admin");
             adminUser.setApellido("Test");
@@ -92,6 +101,7 @@ class ZonaControllerTest {
         if (!userRepository.findByUsername("zona_test_grower").isPresent()) {
             testUser = new User();
             testUser.setUsername("zona_test_grower");
+            testUser.setEmail("zona_test_grower@test.local");
             testUser.setPassword(passwordEncoder.encode("test1234"));
             testUser.setNombre("Grower");
             testUser.setApellido("Test");
@@ -102,6 +112,19 @@ class ZonaControllerTest {
             testUser = userRepository.findByUsername("zona_test_grower").get();
         }
 
+        // Create an outsider user: not owner, not collaborator of any test sala
+        outsiderUser = userRepository.findByUsername("zona_test_outsider").orElseGet(() -> {
+            User u = new User();
+            u.setUsername("zona_test_outsider");
+            u.setEmail("zona_test_outsider@test.local");
+            u.setPassword(passwordEncoder.encode("test1234"));
+            u.setNombre("Outsider");
+            u.setApellido("Test");
+            u.setRol(AppRole.ROLE_GROWER);
+            u.setFechaRegistro(LocalDate.now());
+            return userRepository.save(u);
+        });
+
         // Create a sala
         if (testSala == null || !salaRepository.findById(testSala.getId()).isPresent()) {
             testSala = new Sala();
@@ -110,6 +133,9 @@ class ZonaControllerTest {
             testSala.setTipoAmbiente(TipoAmbiente.INTERIOR);
             testSala = salaRepository.save(testSala);
         }
+
+        // Grower is an EDITOR collaborator of the sala (write access per SalaService.checkAccess)
+        grantEditor(testSala, testUser);
 
         // Create a cepa
         if (testCepa == null || !cepaRepository.findById(testCepa.getId()).isPresent()) {
@@ -146,6 +172,9 @@ class ZonaControllerTest {
             testPlanta.setFilaEnZona(2);
             testPlanta.setUbicacion("Zona-A-F3-C2");
             testPlanta = plantaRepository.save(testPlanta);
+            // Keep the inverse side in sync: everything runs in one transaction/persistence context,
+            // so the zona's plantas collection would otherwise stay empty in memory.
+            testZona.getPlantas().add(testPlanta);
         }
 
         // Flush to ensure all entities are persisted before test methods
@@ -153,6 +182,12 @@ class ZonaControllerTest {
         salaRepository.flush();
         zonaRepository.flush();
         plantaRepository.flush();
+    }
+
+    private void grantEditor(Sala sala, User user) {
+        if (salaColaboradorRepository.findBySalaIdAndUserId(sala.getId(), user.getId()).isEmpty()) {
+            salaColaboradorRepository.save(new SalaColaborador(sala, user, TipoColaborador.EDITOR));
+        }
     }
 
     // =========================================================================
@@ -164,7 +199,7 @@ class ZonaControllerTest {
     class GetZonasBySala {
 
         @Test
-        @WithMockUser(roles = "GROWER")
+        @WithUserDetails(value = "zona_test_grower", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("should return zones for a given sala")
         void testGetZonasBySala() throws Exception {
             MvcResult result = mockMvc.perform(get("/api/zonas/sala/{salaId}", testSala.getId()))
@@ -181,7 +216,15 @@ class ZonaControllerTest {
         }
 
         @Test
-        @WithMockUser(roles = "GROWER")
+        @WithUserDetails(value = "zona_test_outsider", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("should return 403 for a user with no access to the sala")
+        void testGetZonasBySalaForbiddenForOutsider() throws Exception {
+            mockMvc.perform(get("/api/zonas/sala/{salaId}", testSala.getId()))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_grower", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("should return empty list when sala has no zones")
         void testGetZonasBySalaEmpty() throws Exception {
             // Create a sala with no zones
@@ -190,6 +233,7 @@ class ZonaControllerTest {
             emptySala.setUser(adminUser);
             emptySala.setTipoAmbiente(TipoAmbiente.INTERIOR);
             emptySala = salaRepository.save(emptySala);
+            grantEditor(emptySala, testUser);
 
             mockMvc.perform(get("/api/zonas/sala/{salaId}", emptySala.getId()))
                     .andExpect(status().isOk())
@@ -202,7 +246,7 @@ class ZonaControllerTest {
     class CreateZona {
 
         @Test
-        @WithMockUser(roles = "ADMIN")
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("should create a new zona and return it")
         void testCreateZona() throws Exception {
             ZonaDto newZona = new ZonaDto();
@@ -219,7 +263,6 @@ class ZonaControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(json))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.nombre").value("Zona B"))
                     .andExpect(jsonPath("$.salaId").value(testSala.getId()))
                     .andExpect(jsonPath("$.columnas").value(3))
                     .andExpect(jsonPath("$.filas").value(3))
@@ -228,15 +271,25 @@ class ZonaControllerTest {
             ZonaDto created = objectMapper.readValue(
                     result.getResponse().getContentAsString(), ZonaDto.class);
             assertThat(created.getId()).isNotNull();
+            // ZonaService ignores the requested name and assigns the next free letter ("Zona A" is not
+            // a letter-only name, so it does not count as used) => "A"
+            assertThat(created.getNombre()).isEqualTo("A");
+            long sameName = zonaRepository.findBySalaId(testSala.getId()).stream()
+                    .filter(z -> created.getNombre().equals(z.getNombre())).count();
+            assertThat(sameName).isEqualTo(1);
         }
 
         @Test
-        @WithMockUser(roles = "GROWER")
-        @DisplayName("should reject create with 403 for non-admin role")
-        void testCreateZonaForbiddenForGrower() throws Exception {
+        @WithUserDetails(value = "zona_test_outsider", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("should reject create with 403 for a user with no access to the sala")
+        void testCreateZonaForbiddenForOutsider() throws Exception {
             ZonaDto newZona = new ZonaDto();
             newZona.setSalaId(testSala.getId());
             newZona.setNombre("Zona C");
+            newZona.setPosicionX(1);
+            newZona.setPosicionY(0);
+            newZona.setColumnas(3);
+            newZona.setFilas(3);
 
             mockMvc.perform(post("/api/zonas")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -250,7 +303,7 @@ class ZonaControllerTest {
     class UpdateZona {
 
         @Test
-        @WithMockUser(roles = "ADMIN")
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("should update an existing zona")
         void testUpdateZona() throws Exception {
             ZonaDto update = new ZonaDto();
@@ -270,11 +323,15 @@ class ZonaControllerTest {
         }
 
         @Test
-        @WithMockUser(roles = "ADMIN")
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("should return 404 when updating non-existent zona")
         void testUpdateZonaNotFound() throws Exception {
             ZonaDto update = new ZonaDto();
             update.setNombre("Ghost");
+            update.setPosicionX(0);
+            update.setPosicionY(0);
+            update.setColumnas(3);
+            update.setFilas(3);
 
             mockMvc.perform(put("/api/zonas/{id}", 99999L)
                             .contentType(MediaType.APPLICATION_JSON)
@@ -288,9 +345,13 @@ class ZonaControllerTest {
     class DeleteZona {
 
         @Test
-        @WithMockUser(roles = "ADMIN")
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("should delete zona and nullify planta references")
         void testDeleteZonaNullifiesPlantReferences() throws Exception {
+            // Push to DB and detach so the service loads a realistic persistent state
+            entityManager.flush();
+            entityManager.clear();
+
             // Verify planta initially references the zona
             assertThat(testPlanta.getZona()).isNotNull();
             assertThat(testPlanta.getZona().getId()).isEqualTo(testZona.getId());
@@ -298,7 +359,9 @@ class ZonaControllerTest {
             mockMvc.perform(delete("/api/zonas/{id}", testZona.getId()))
                     .andExpect(status().isNoContent());
 
-            // Verify planta's zona reference is nullified
+            // Verify planta's zona reference is nullified (re-read from DB)
+            entityManager.flush();
+            entityManager.clear();
             Planta updatedPlanta = plantaRepository.findById(testPlanta.getId()).orElseThrow();
             assertThat(updatedPlanta.getZona()).isNull();
             assertThat(updatedPlanta.getColumnaEnZona()).isNull();
@@ -306,7 +369,7 @@ class ZonaControllerTest {
         }
 
         @Test
-        @WithMockUser(roles = "ADMIN")
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("should return 404 when deleting non-existent zona")
         void testDeleteZonaNotFound() throws Exception {
             mockMvc.perform(delete("/api/zonas/{id}", 99999L))
@@ -319,7 +382,7 @@ class ZonaControllerTest {
     class GetPlantasByZona {
 
         @Test
-        @WithMockUser(roles = "GROWER")
+        @WithUserDetails(value = "zona_test_grower", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("should return plantas assigned to the zona")
         void testGetPlantasByZona() throws Exception {
             MvcResult result = mockMvc.perform(get("/api/zonas/{zonaId}/plantas", testZona.getId()))
@@ -336,7 +399,7 @@ class ZonaControllerTest {
         }
 
         @Test
-        @WithMockUser(roles = "GROWER")
+        @WithUserDetails(value = "zona_test_grower", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("should include ubicacion and cepa info in response")
         void testPlantasIncludeUbicacionAndCepa() throws Exception {
             MvcResult result = mockMvc.perform(get("/api/zonas/{zonaId}/plantas", testZona.getId()))
@@ -360,7 +423,7 @@ class ZonaControllerTest {
         }
 
         @Test
-        @WithMockUser(roles = "GROWER")
+        @WithUserDetails(value = "zona_test_grower", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("should return 404 when zona does not exist")
         void testGetPlantasByZonaNotFound() throws Exception {
             mockMvc.perform(get("/api/zonas/{zonaId}/plantas", 99999L))
