@@ -42,7 +42,6 @@ const newPlantSchema = z.object({
   etapa_enum: z.enum(['GERMINACION', 'PLANTIN', 'VEGETACION', 'FLORACION', 'COSECHADA']),
   isPublic: z.boolean().optional(),
   produccion: z.string().optional(),
-  ubicacion: z.string().optional(),
 });
 
 type NewPlantFormData = z.infer<typeof newPlantSchema>;
@@ -89,7 +88,6 @@ export const NewPlantForm = ({ onBack, onClose, contextSalaId }: NewPlantFormPro
       etapa_enum: "VEGETACION",
       isPublic: false,
       produccion: "",
-      ubicacion: "",
     },
   });
 
@@ -194,9 +192,6 @@ export const NewPlantForm = ({ onBack, onClose, contextSalaId }: NewPlantFormPro
   });
 
   const onSubmit = (data: NewPlantFormData) => {
-    // Use auto-generated ubicacion if grid was used, otherwise fall back to free-text
-    const ubicacion = autoUbicacion || data.ubicacion || null;
-
     const payload = {
       nombre: data.etiqueta,
       etapa: data.etapa_enum,
@@ -205,7 +200,6 @@ export const NewPlantForm = ({ onBack, onClose, contextSalaId }: NewPlantFormPro
       cepaId: parseInt(data.genetica_id),
       produccion: data.produccion ? parseInt(data.produccion) : 0,
       isPublic: data.isPublic || false,
-      ubicacion,
       // Only include zone fields if grid cell was selected
       ...(zonaId != null && columnaEnZona != null && filaEnZona != null
         ? { zonaId, columnaEnZona, filaEnZona }
@@ -421,7 +415,7 @@ export const NewPlantForm = ({ onBack, onClose, contextSalaId }: NewPlantFormPro
             )}
           />
 
-          {/* Zone Grid or free-text ubicacion */}
+          {/* Zone Grid, or an "unplaced" hint when there are no zones */}
           {selectedEspacioId ? (
             isLoadingZonas ? (
               <div className="flex items-center justify-center py-4">
@@ -463,22 +457,14 @@ export const NewPlantForm = ({ onBack, onClose, contextSalaId }: NewPlantFormPro
                 )}
               </div>
             ) : (
-              <FormInputField
-                control={form.control}
-                name="ubicacion"
-                label="Ubicación en Sala"
-                placeholder="Ej: Estante 2, Esquina izquierda"
-                optional
-              />
+              <p className="text-sm text-muted-foreground">
+                La sala no tiene zonas: la planta quedará Sin ubicar
+              </p>
             )
           ) : (
-            <FormInputField
-              control={form.control}
-              name="ubicacion"
-              label="Ubicación en Sala"
-              placeholder="Ej: Estante 2, Esquina izquierda"
-              optional
-            />
+            <p className="text-sm text-muted-foreground">
+              Elegí una sala para ubicar la planta. Sin zona, quedará Sin ubicar
+            </p>
           )}
 
           <FormInputField

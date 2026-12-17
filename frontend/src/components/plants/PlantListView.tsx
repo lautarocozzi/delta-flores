@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Leaf, Clock } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { getEtapaColor } from "@/lib/etapas";
+import { formatPlantLocation } from "@/lib/plantLocation";
 
 interface PlantListViewProps {
   plantas: PlantaDto[];
@@ -63,7 +64,7 @@ export function PlantListView({ plantas }: PlantListViewProps) {
               </TableCell>
               <TableCell>{plant.sala?.nombre || "—"}</TableCell>
               <TableCell className="font-mono text-xs text-muted-foreground">
-                {plant.ubicacion || "—"}
+                {formatPlantLocation(plant)}
               </TableCell>
               <TableCell className="text-right text-muted-foreground">
                 <span className="inline-flex items-center gap-1">

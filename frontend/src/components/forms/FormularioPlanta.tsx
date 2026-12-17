@@ -17,7 +17,6 @@ const plantaFormSchema = z.object({
     etapa: z.string().min(1, "La etapa es requerida"),
     salaId: z.string().min(1, "La sala es requerida"),
     cepaId: z.string().min(1, "La genética es requerida"),
-    ubicacion: z.string().optional(),
     produccion: z.string().optional(),
     fechaFin: z.string().optional(),
     // Empty string means "do not change / null" on edit; the shared schema forbids the empty
@@ -63,7 +62,6 @@ export const FormularioPlanta = ({ mode, initialData, onSuccess }: FormularioPla
             etapa: initialData?.etapa || 'VEGETACION',
             salaId: initialData?.sala?.id?.toString() || '',
             cepaId: initialData?.cepaDto?.id?.toString() || '',
-            ubicacion: initialData?.ubicacion || '',
             produccion: initialData?.produccion?.toString() || '',
             fechaFin: initialData?.fechaFin || '',
             fechaSiembra: initialData?.fecha_siembra || '',
@@ -78,7 +76,6 @@ export const FormularioPlanta = ({ mode, initialData, onSuccess }: FormularioPla
                 etapa: data.etapa,
                 salaId: parseInt(data.salaId),
                 cepaId: parseInt(data.cepaId),
-                ubicacion: data.ubicacion || null,
                 produccion: data.produccion ? parseInt(data.produccion) : 0,
                 fechaFin: data.fechaFin || null,
                 fecha_siembra: data.fechaSiembra || null,
@@ -209,13 +206,10 @@ export const FormularioPlanta = ({ mode, initialData, onSuccess }: FormularioPla
                 />
 
                 {!isPlacedInGrid && (
-                    <FormInputField
-                        control={form.control}
-                        name="ubicacion"
-                        label="Ubicación en Sala"
-                        placeholder="Ej: Estante 2, Esquina izquierda"
-                        optional
-                    />
+                    <p className="text-sm text-muted-foreground">
+                        <MapPin size={14} className="inline mr-1" />
+                        Sin ubicar · asignala desde la vista de sala
+                    </p>
                 )}
 
                 <div className="grid grid-cols-2 gap-4">

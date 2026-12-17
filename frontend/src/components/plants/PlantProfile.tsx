@@ -10,6 +10,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiService } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 import { getEtapaLabel } from "@/lib/etapas";
+import { formatPlantLocation } from "@/lib/plantLocation";
 
 interface PlantProfileProps {
     planta: PlantaDto;
@@ -106,7 +107,7 @@ export const PlantProfile = ({ planta, onEdit, onDelete }: PlantProfileProps) =>
                             <div>
                                 <p className="text-sm text-muted-foreground">Sala</p>
                                 <p className="font-semibold">{planta.sala?.nombre || "Sin sala"}</p>
-                                {planta.ubicacion && <p className="text-xs text-muted-foreground">📍 {planta.ubicacion}</p>}
+                                <p className="text-xs text-muted-foreground">📍 {formatPlantLocation(planta)}</p>
                             </div>
                         </div>
 
