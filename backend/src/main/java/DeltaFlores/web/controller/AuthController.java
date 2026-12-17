@@ -3,6 +3,8 @@ package DeltaFlores.web.controller;
 import DeltaFlores.web.dto.DeviceSessionGroupDto;
 import DeltaFlores.web.dto.SessionResponseDto;
 import DeltaFlores.web.dto.UserDto;
+import DeltaFlores.web.entities.User;
+import DeltaFlores.web.repository.UserRepository;
 import DeltaFlores.web.security.CustomUserDetails;
 import DeltaFlores.web.security.JwtUtils;
 import DeltaFlores.web.service.SessionService;
@@ -19,6 +21,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.WebUtils;
 
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +36,7 @@ public class AuthController {
     private final JwtUtils jwtUtils;
     private final UserService userService;
     private final SessionService sessionService;
+    private final UserRepository userRepository;
 
     /**
      * POST /api/auth/refresh
@@ -60,34 +64,49 @@ public class AuthController {
 
         String username = jwtUtils.extractUsername(refreshToken);
         Long userId = jwtUtils.extractUserId(refreshToken);
-        String role = jwtUtils.extractUserRole(refreshToken);
 
         if (username == null || userId == null) {
             clearRefreshCookie(response);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Token corrupto"));
         }
 
-        // Validate session + rotate refresh token (single transaction)
-        UUID sessionId = jwtUtils.extractSessionId(refreshToken);
-        if (sessionId == null) {
-            // Legacy token without session_id — reject
-            log.warn("Refresh token without session_id, rejecting legacy token");
+        // Always trust the DB (not the token claim) for existence, enabled flag and role
+        User dbUser = userRepository.findById(userId).orElse(null);
+        if (dbUser == null || !dbUser.isEnabled()) {
+            log.warn("Refresh rejected: user {} missing or disabled", userId);
             clearRefreshCookie(response);
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Token legacy inválido, re-login requerido"));
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "User not available"));
         }
+        String role = dbUser.getRol().name();
 
-        // Generate new refresh token first (need it for hash rotation)
+        UUID sessionId = jwtUtils.extractSessionId(refreshToken);
         CustomUserDetails userDetails = new CustomUserDetails(
                 userId, username, "",
                 org.springframework.security.core.authority.AuthorityUtils.createAuthorityList(role));
-        String newRefreshToken = jwtUtils.generateRefreshToken(userDetails, sessionId);
+        String newRefreshToken;
+        int cookieMaxAge = jwtUtils.getRefreshExpirationSeconds();
 
-        // Validate + rotate hash in one transaction (verifies old token matches stored hash)
-        boolean valid = sessionService.validateAndRotateSession(sessionId, refreshToken, newRefreshToken).isPresent();
-        if (!valid) {
-            log.warn("Session revoked or not found: {}", sessionId);
-            clearRefreshCookie(response);
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Session revoked"));
+        if (sessionId == null) {
+            // Legacy token without session_id: migrate it to a NEW tracked session (never reuse
+            // an existing one). Expiry is capped to the legacy token's remaining lifetime so a
+            // stolen legacy token cannot be escalated into a fresh 30-day session.
+            Date legacyExp = jwtUtils.extractExpiration(refreshToken);
+            long remainingSeconds = Math.max(1, (legacyExp.getTime() - System.currentTimeMillis()) / 1000);
+            cookieMaxAge = (int) Math.min(cookieMaxAge, remainingSeconds);
+            newRefreshToken = sessionService.createSessionWithToken(userId, request, false,
+                    newSessionId -> jwtUtils.generateRefreshToken(userDetails, newSessionId, legacyExp));
+            log.warn("Legacy refresh token (no session_id) migrated to a new session for user: {}", username);
+        } else {
+            // Generate new refresh token first (need it for hash rotation)
+            newRefreshToken = jwtUtils.generateRefreshToken(userDetails, sessionId);
+
+            // Validate + rotate hash in one transaction (verifies old token matches stored hash)
+            boolean valid = sessionService.validateAndRotateSession(sessionId, refreshToken, newRefreshToken).isPresent();
+            if (!valid) {
+                log.warn("Session revoked or not found: {}", sessionId);
+                clearRefreshCookie(response);
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Session revoked"));
+            }
         }
 
         // Generate new access token
@@ -98,7 +117,7 @@ public class AuthController {
         newRefreshCookie.setHttpOnly(true);
         newRefreshCookie.setSecure(request.isSecure());
         newRefreshCookie.setPath("/");
-        newRefreshCookie.setMaxAge(30 * 24 * 60 * 60); // 30 days (matches SESSION_MAX_INACTIVE)
+        newRefreshCookie.setMaxAge(cookieMaxAge);
         newRefreshCookie.setAttribute("SameSite", "Lax");
         response.addCookie(newRefreshCookie);
 
