@@ -46,10 +46,11 @@ Add a `UserSession` entity tracked server-side. On login, create a session row. 
 
 | Option | Tradeoff | Decision |
 |--------|----------|----------|
-| Skip session validation for tokens without `session_id` claim | Graceful degradation, no forced re-login on deploy | ✅ Chosen |
+| Migrate: on refresh of a token without `session_id`, create a session and issue a token with `session_id` | No forced re-login, and legacy users become visible/revocable after one refresh | ✅ Chosen |
+| Skip session validation for tokens without `session_id` claim | Legacy sessions stay invisible and unrevocable indefinitely | Rejected |
 | Force all tokens to have session_id | Cleaner, but forces re-login for all users | Rejected |
 
-**Rationale**: Existing refresh tokens (7-day lifetime) lack `session_id`. Forcing re-login on deploy is a poor UX. Legacy tokens expire naturally within 7 days.
+**Rationale**: Existing refresh tokens (7-day lifetime) lack `session_id`. Forcing re-login on deploy is a poor UX. The legacy token itself cannot be revoked (no row); it is migrated to a tracked session on its next refresh.
 
 ## Data Flow
 
@@ -66,7 +67,7 @@ Refresh (AuthController.refreshToken)
   ├─ SELECT user_sessions WHERE id=session_id AND revoked=false
   │    ├─ NOT FOUND → 401 "Session revoked"
   │    └─ FOUND → UPDATE last_active, return new access token
-  └─ (Legacy: no session_id claim → skip validation, proceed as before)
+  └─ (Legacy: no session_id claim → create session, issue new access + refresh token with session_id, 200)
 
 List Sessions (GET /api/auth/sessions)
   │
@@ -149,6 +150,9 @@ interface SessionResponse {
 - **IP/UA**: Parsed from `X-Forwarded-For` (proxy) or `request.getRemoteAddr()`. User-agent from header. Audit-only, not validated.
 - **Rate limiting**: Not in scope for initial implementation. Session endpoints are authenticated (requires valid JWT).
 
+- **Legacy migration hardening**: migration always inserts a NEW session row (no User-Agent reuse, so it cannot hijack a live session); the migrated token's `exp` is capped to the legacy token's remaining `exp`; user/role are loaded from the DB (missing user -> 401 + cookie cleared; `User.isEnabled()` is currently always true, so "disabled" is covered only once that flag becomes real); session insert + token generation + hash storage run in one `@Transactional` method (`SessionService.createSessionWithToken`, token built from the session id via `Function<UUID,String>`), so no "pending" orphan rows. Login uses the same method with per-device reuse.
+- **Residual risk (accepted)**: a legacy token has no DB row and cannot be revoked. A stolen legacy token can be replayed until its original `exp` (at most 7 days on legacy tokens), each replay creating a new tracked (and revocable) session, possibly unbounded in number during that window. Mitigation: window is bounded by the legacy `exp`; migrated sessions are visible and revocable by the user; rate limiting is out of scope.
+
 ## Testing Strategy
 
 | Layer | What to Test | Approach |
@@ -159,7 +163,7 @@ interface SessionResponse {
 
 ## Migration / Rollout
 
-No manual migration needed. Hibernate `ddl-auto=update` creates `user_sessions` table on first startup. Existing tokens without `session_id` continue to work (legacy fallback). After 7 days, all legacy tokens expire naturally.
+No manual migration needed. Hibernate `ddl-auto=update` creates `user_sessions` table on first startup. Existing tokens without `session_id` are migrated to a new session on their next refresh (new refresh token carries `session_id`).
 
 ## Open Questions
 
