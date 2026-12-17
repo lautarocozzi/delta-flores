@@ -25,7 +25,7 @@ The system SHALL persist a `user_sessions` table: `id` (UUID PK), `user_id` (FK)
 
 ### Requirement: Session ID in Refresh Token
 
-The system SHALL embed a `session_id` claim (UUID) in the refresh token. Tokens without this claim (pre-change) SHALL be treated as legacy and proceed without session validation.
+The system SHALL embed a `session_id` claim (UUID) in the refresh token. Tokens without this claim (pre-change) SHALL be treated as legacy and SHALL be migrated to a session on their next refresh: the system creates a new session row and issues a new refresh token carrying its `session_id`.
 
 #### Scenario: Refresh token contains session_id
 
@@ -37,7 +37,31 @@ The system SHALL embed a `session_id` claim (UUID) in the refresh token. Tokens 
 
 - GIVEN a refresh token issued before this change (no `session_id`)
 - WHEN refresh is requested
-- THEN refresh proceeds normally with no session validation
+- THEN refresh succeeds (200) and a new session row is created for the user
+- AND the new access token and refresh token are issued, the new refresh token containing the new `session_id`
+- AND subsequent refreshes with the new token go through normal session validation
+- AND migration ALWAYS creates a new session row: it never reuses or overwrites an existing active session (even with the same User-Agent)
+- AND the new refresh token's expiry equals the legacy token's remaining `exp` (never a fresh full lifetime), and the cookie max-age matches that remaining time
+- AND session row creation, token generation and hash storage happen atomically (single transaction)
+
+#### Scenario: Legacy migration with an existing same-User-Agent session
+
+- GIVEN the user has an active session from login with User-Agent X
+- WHEN a legacy token (no `session_id`) is refreshed with User-Agent X
+- THEN a new session row is created and the existing session remains valid (its refresh token still refreshes)
+
+#### Scenario: Legacy token of a missing or disabled user
+
+- GIVEN a legacy refresh token whose user no longer exists (or is disabled)
+- WHEN refresh is requested
+- THEN the response is 401, the refresh cookie is cleared, and no session is created
+- AND the user and role are always read from the database, not from token claims (this check also applies to normal session refresh)
+
+#### Scenario: Migrated token expiry is capped
+
+- GIVEN a legacy token with remaining lifetime R
+- WHEN it is migrated
+- THEN the migrated refresh token's `exp` equals the legacy token's `exp` (lifetime <= R)
 
 ### Requirement: Session Validation on Refresh
 
