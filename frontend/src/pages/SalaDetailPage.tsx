@@ -14,6 +14,8 @@ import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious
 import { UnifiedSalaView } from "@/components/sala/UnifiedSalaView";
 import { ZonaGridModal } from "@/components/sala/ZonaGridModal";
 import { usePlantas } from "@/hooks/usePlantas";
+import { isUnplaced } from "@/lib/plantLocation";
+import { badgeVariants } from "@/components/ui/badge";
 import type { ZonaDto } from "@/interfaces/Planta";
 
 export default function SalaDetailPage() {
@@ -23,6 +25,7 @@ export default function SalaDetailPage() {
     const { openMenuAndSelectTool } = useRegistroEventoFormStore();
     const salaIdNum = Number(salaId);
     const [selectedZonaId, setSelectedZonaId] = useState<number | null>(null);
+    const [onlyUnplaced, setOnlyUnplaced] = useState(false);
 
     const { data: sala, isLoading: isLoadingSala } = useQuery({
         queryKey: ['sala', username, salaId],
@@ -53,6 +56,9 @@ export default function SalaDetailPage() {
 
     // Plants by zone for visual view
     const { byZona } = usePlantas(salaIdNum);
+
+    const sinUbicar = plantasEnSala.filter(isUnplaced);
+    const plantasVisibles = onlyUnplaced && sinUbicar.length > 0 ? sinUbicar : plantasEnSala;
 
     const selectedZona = zonas.find(z => z.id === selectedZonaId) ?? null;
 
@@ -181,6 +187,7 @@ export default function SalaDetailPage() {
                             zonas={zonas}
                             salaId={salaIdNum}
                             onZonaClick={(zonaId) => setSelectedZonaId(zonaId)}
+                            canEdit={!!canEdit}
                         />
 
                         {/* Plants Section */}
@@ -205,7 +212,19 @@ export default function SalaDetailPage() {
                                 </div>
                             </CardHeader>
                             <CardContent>
-                                {plantasEnSala.length === 0 ? (
+                                {sinUbicar.length > 0 && (
+                                    <div className="mb-4">
+                                        <button
+                                            type="button"
+                                            aria-pressed={onlyUnplaced}
+                                            onClick={() => setOnlyUnplaced((v) => !v)}
+                                            className={badgeVariants({ variant: onlyUnplaced ? "default" : "outline" })}
+                                        >
+                                            Sin ubicar ({sinUbicar.length})
+                                        </button>
+                                    </div>
+                                )}
+                                {plantasVisibles.length === 0 ? (
                                     <div className="text-center py-8">
                                         <p className="text-muted-foreground mb-4">No hay plantas asignadas a esta sala aún.</p>
                                         {canEdit && (
@@ -219,7 +238,7 @@ export default function SalaDetailPage() {
                                     <div className="px-12">
                                         <Carousel opts={{ align: "start" }} className="w-full">
                                             <CarouselContent className="-ml-4">
-                                                {plantasEnSala.map((planta) => (
+                                                {plantasVisibles.map((planta) => (
                                                     <CarouselItem key={planta.id} className="pl-4 md:basis-1/2 lg:basis-1/3 xl:basis-1/4">
                                                         <div className="p-1">
                                                             <PlantCard
