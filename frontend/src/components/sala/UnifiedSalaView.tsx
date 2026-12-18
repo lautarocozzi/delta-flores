@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ZonaDto } from "@/interfaces/Planta";
 import { ZonaBlock } from "./ZonaBlock";
 import { usePlantas } from "@/hooks/usePlantas";
+import { UnplacedPlantsTray } from "./UnplacedPlantsTray";
 
 const CELL_PCT = 5; // 5% per cell → 20×20 grid = 100%
 
@@ -11,14 +12,16 @@ interface UnifiedSalaViewProps {
   onZonaClick: (zonaId: number) => void;
   onEditZona?: (zona: ZonaDto) => void;
   onDeleteZona?: (zona: ZonaDto) => void;
+  canEdit?: boolean;
 }
 
-export function UnifiedSalaView({ zonas, salaId, onZonaClick, onEditZona, onDeleteZona }: UnifiedSalaViewProps) {
+export function UnifiedSalaView({ zonas, salaId, onZonaClick, onEditZona, onDeleteZona, canEdit = false }: UnifiedSalaViewProps) {
   const [hoveredZonaId, setHoveredZonaId] = useState<number | null>(null);
   const { byZona } = usePlantas(salaId);
 
   if (zonas.length === 0) {
     return (
+      <>
       <div className="relative w-full rounded-2xl border border-white/20 bg-white/5 backdrop-blur-xl p-6 shadow-2xl">
         <h3 className="text-sm font-medium text-muted-foreground mb-4">Mapa de Zonas</h3>
         <div className="flex flex-col items-center justify-center py-8 text-center">
@@ -26,10 +29,13 @@ export function UnifiedSalaView({ zonas, salaId, onZonaClick, onEditZona, onDele
           <p className="text-xs text-muted-foreground mt-1">Agregá una zona para ver el mapa.</p>
         </div>
       </div>
+      <UnplacedPlantsTray salaId={salaId} zonas={zonas} canEdit={canEdit} />
+      </>
     );
   }
 
   return (
+    <>
     <div className="relative w-full rounded-2xl border border-white/20 bg-white/5 backdrop-blur-xl p-6 shadow-2xl">
       <h3 className="text-sm font-medium text-muted-foreground mb-4">Mapa de Zonas</h3>
 
@@ -75,5 +81,7 @@ export function UnifiedSalaView({ zonas, salaId, onZonaClick, onEditZona, onDele
         })}
       </div>
     </div>
+      <UnplacedPlantsTray salaId={salaId} zonas={zonas} canEdit={canEdit} />
+    </>
   );
 }

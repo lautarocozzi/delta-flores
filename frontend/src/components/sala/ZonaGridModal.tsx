@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ZonaDto, PlantaDto, CepaDto } from "@/interfaces/Planta";
 import { apiService } from "@/services/api";
+import { invalidatePlantLocationQueries } from "@/lib/plantQueries";
 import { X, Plus, RotateCcw, Loader2, Trash2, MapPin, Grid3x3, Layers } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -308,8 +309,7 @@ export function ZonaGridModal({ zona, plantas, open, onClose, salaId, salaNombre
                         .deleteZona(zona.id)
                         .then(() => {
                           toast({ title: "Zona Eliminada", description: "La zona fue eliminada correctamente." });
-                          queryClient.invalidateQueries({ queryKey: ["zonas", "sala", salaId] });
-                          queryClient.invalidateQueries({ queryKey: ["salas"] });
+                          void invalidatePlantLocationQueries(queryClient);
                           onClose();
                         })
                         .catch((error: any) => {
