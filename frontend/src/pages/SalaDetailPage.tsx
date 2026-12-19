@@ -33,9 +33,19 @@ export default function SalaDetailPage() {
         enabled: !!username && !!salaId,
     });
 
-    // User can edit if: owner, admin, or super admin
+    // GET /api/users/:u/salas/:id does not expose the caller's collaborator role;
+    // GET /api/salas does (tipoColaborador: "EDITOR" | "LECTURA" | null for owner).
+    const { data: misSalas = [] } = useQuery({
+        queryKey: ['salas'],
+        queryFn: apiService.getSalas,
+        staleTime: 1000 * 60 * 5,
+    });
+    const isEditorColaborador = misSalas.find((s) => s.id === salaIdNum)?.tipoColaborador === 'EDITOR';
+
+    // User can edit if: owner, EDITOR collaborator, admin, or super admin
     const canEdit = sala && user && (
         sala.userId === user.id ||
+        isEditorColaborador ||
         user.role === 'ROLE_ADMIN' ||
         user.role === 'ROLE_SUPER_ADMIN'
     );
