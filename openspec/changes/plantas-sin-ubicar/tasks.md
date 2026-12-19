@@ -34,12 +34,12 @@ Notas de PR (1a): la API devuelve `ubicacion = ""` para plantas sin zona (la col
 
 Rama: `feat/plantas-sin-ubicar-1b-bandeja`
 
-- [ ] 1b.1 `lib/plantQueries.ts` (nuevo): `invalidatePlantLocationQueries(qc)` por prefijos (§6 del design). `UP-6`
-- [ ] 1b.2 `components/sala/UnplacedPlantsTray.tsx` (nuevo): header "Sin ubicar (N)" solo si N>0, `Link` a `/plant/:id`, "Asignar" solo con `canEdit && zonas.length > 0`. `UP-4`
-- [ ] 1b.3 Dialog de Asignar con `ZoneGrid` (`editable`, `occupiedCells`) + `apiService.updateUbicacion`; 409 da toast "Celda ocupada" y la planta queda. `UP-6`
-- [ ] 1b.4 `UnifiedSalaView.tsx`: renderizar la bandeja en ambas ramas (con y sin zonas), prop `canEdit` default `false`; revisar `SalasPage.tsx`. `UP-4`, `UP-7`
-- [ ] 1b.5 `SalaDetailPage.tsx`: chip "Sin ubicar (N)" en el card "Plantas en esta Sala", filtra `zonaId == null`. `UP-5`
-- [ ] 1b.6 `FormularioSala.tsx` y `ZonaGridModal.tsx`: invalidar con el helper tras borrar zona. `ZD-5`
+- [x] 1b.1 `lib/plantQueries.ts` (nuevo): `invalidatePlantLocationQueries(qc)` por prefijos (§6 del design). `UP-6`
+- [x] 1b.2 `components/sala/UnplacedPlantsTray.tsx` (nuevo): header "Sin ubicar (N)" solo si N>0, `Link` a `/plant/:id`, "Asignar" solo con `canEdit && zonas.length > 0`. `UP-4`
+- [x] 1b.3 Dialog de Asignar con `ZoneGrid` (`editable`, `occupiedCells`) + `apiService.updateUbicacion`; 409 da toast "Celda ocupada" y la planta queda. `UP-6`
+- [x] 1b.4 `UnifiedSalaView.tsx`: renderizar la bandeja en ambas ramas (con y sin zonas), prop `canEdit` default `false`; revisar `SalasPage.tsx`. `UP-4`, `UP-7`
+- [x] 1b.5 `SalaDetailPage.tsx`: chip "Sin ubicar (N)" en el card "Plantas en esta Sala", filtra `zonaId == null`. `UP-5`
+- [x] 1b.6 `FormularioSala.tsx` y `ZonaGridModal.tsx`: invalidar con el helper tras borrar zona. `ZD-5`
 - [ ] 1b.7 Checklist manual (perfil `mock`): bandeja, Asignar OK, celda ocupada, filtro, vista pública sin botón. `UP-4`-`UP-6`
 
 Verificación: tsc + `npm run lint` + `npm run build`.
