@@ -13,6 +13,9 @@ const PLANT_LOCATION_QUERY_PREFIXES = [
   "plantEvents",
   "allEvents",
   "allEventsForMetrics",
+  "favorites",
+  "favoritePlantas",
+  "publicPlantas",
 ] as const;
 
 export function invalidatePlantLocationQueries(queryClient: QueryClient): Promise<void[]> {

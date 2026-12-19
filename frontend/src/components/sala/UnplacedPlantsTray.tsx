@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { MapPinOff } from "lucide-react";
@@ -34,8 +34,18 @@ export function UnplacedPlantsTray({ salaId, zonas, canEdit = false }: UnplacedP
   const { plantas, sinUbicar } = usePlantas(salaId);
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [assigning, setAssigning] = useState<PlantaDto | null>(null);
+  const [assigningId, setAssigningId] = useState<number | null>(null);
   const [cell, setCell] = useState<CellClickPayload | null>(null);
+
+  // Derived from the live list: if the plant stops being unplaced after a refetch, the dialog closes
+  const assigning: PlantaDto | null = sinUbicar.find((p) => p.id === assigningId) ?? null;
+
+  useEffect(() => {
+    if (assigningId !== null && assigning === null) {
+      setAssigningId(null);
+      setCell(null);
+    }
+  }, [assigningId, assigning]);
 
   const occupiedCells = useMemo(() => {
     const map: Record<string, { plantaNombre: string; plantaId: number }> = {};
@@ -48,7 +58,7 @@ export function UnplacedPlantsTray({ salaId, zonas, canEdit = false }: UnplacedP
   }, [plantas]);
 
   const close = () => {
-    setAssigning(null);
+    setAssigningId(null);
     setCell(null);
   };
 
@@ -66,9 +76,9 @@ export function UnplacedPlantsTray({ salaId, zonas, canEdit = false }: UnplacedP
     },
     onError: (error: unknown) => {
       void invalidatePlantLocationQueries(queryClient);
+      setCell(null);
       if (httpStatusOf(error) === 409) {
         toast({ variant: "destructive", title: "Celda ocupada", description: "Elegí otra celda libre." });
-        setCell(null);
         return;
       }
       const message = error instanceof Error ? error.message : "No se pudo asignar la ubicación.";
@@ -94,7 +104,12 @@ export function UnplacedPlantsTray({ salaId, zonas, canEdit = false }: UnplacedP
               {planta.nombre}
             </Link>
             {showAssign && (
-              <Button size="sm" variant="outline" onClick={() => setAssigning(planta)}>
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label={`Asignar ${planta.nombre}`}
+                onClick={() => setAssigningId(planta.id)}
+              >
                 Asignar
               </Button>
             )}
