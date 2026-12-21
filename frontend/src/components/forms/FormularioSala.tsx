@@ -18,6 +18,7 @@ import { FormSection } from '@/modules/forms';
 
 // ── Shared components ──────────────────────────
 import { ZoneItemEditor, getZoneLetter } from '@/components/sala/ZoneItemEditor';
+import { invalidatePlantLocationQueries } from '@/lib/plantQueries';
 
 // ── Schema del formulario con sanitización ─────
 const salaFormSchema = z.object({
@@ -307,6 +308,12 @@ const ZonaSection = ({ salaId }: { salaId: number }) => {
     queryClient.invalidateQueries({ queryKey: ['salas'] });
   };
 
+  // Deleting a zone moves its plants to "Sin ubicar": refresh everything location-dependent
+  const invalidateAfterZonaDelete = () => {
+    invalidateZonas();
+    void invalidatePlantLocationQueries(queryClient);
+  };
+
   // Reposition zona (click-to-position on existing preview)
   const repositionMutation = useMutation({
     mutationFn: ({ id, posicionX, posicionY }: { id: number; posicionX: number; posicionY: number }) => {
@@ -340,7 +347,7 @@ const ZonaSection = ({ salaId }: { salaId: number }) => {
     mutationFn: (id: number) => apiService.deleteZona(id),
     onSuccess: () => {
       toast({ title: 'Zona Eliminada' });
-      invalidateZonas();
+      invalidateAfterZonaDelete();
     },
     onError: (error: any) => {
       toast({ variant: 'destructive', title: 'Error', description: error.message || 'No se pudo eliminar la zona.' });

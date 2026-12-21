@@ -446,6 +446,7 @@ export default function SalasPage() {
                   zonas={zonas}
                   salaId={selectedSalaId}
                   onZonaClick={(zonaId) => setSelectedZonaId(zonaId)}
+                  canEdit={isAdmin || selectedSala?.userId === user?.id || selectedSala?.tipoColaborador === "EDITOR"}
                 />
               </>
             )}
