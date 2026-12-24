@@ -6,6 +6,7 @@ import DeltaFlores.web.dto.ZonaDto;
 import DeltaFlores.web.entities.*;
 import DeltaFlores.web.repository.*;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.TestExecutionEvent;
@@ -139,8 +141,25 @@ class ZonaControllerTest {
             testSala = salaRepository.save(testSala);
         }
 
+        // Read-only collaborator of the sala
+        User lecturaUser = userRepository.findByUsername("zona_test_lectura").orElseGet(() -> {
+            User u = new User();
+            u.setUsername("zona_test_lectura");
+            u.setEmail("zona_test_lectura@test.local");
+            u.setPassword(passwordEncoder.encode("test1234"));
+            u.setNombre("Lectura");
+            u.setApellido("Test");
+            u.setRol(AppRole.ROLE_GROWER);
+            u.setFechaRegistro(LocalDate.now());
+            return userRepository.save(u);
+        });
+
         // Grower is an EDITOR collaborator of the sala (write access per SalaService.checkAccess)
         grantEditor(testSala, testUser);
+
+        if (salaColaboradorRepository.findBySalaIdAndUserId(testSala.getId(), lecturaUser.getId()).isEmpty()) {
+            salaColaboradorRepository.save(new SalaColaborador(testSala, lecturaUser, TipoColaborador.LECTURA));
+        }
 
         // Create a cepa
         if (testCepa == null || !cepaRepository.findById(testCepa.getId()).isPresent()) {
@@ -402,6 +421,188 @@ class ZonaControllerTest {
         void testDeleteZonaNotFound() throws Exception {
             mockMvc.perform(delete("/api/zonas/{id}", 99999L))
                     .andExpect(status().isNotFound());
+        }
+    }
+
+    @Nested
+    @DisplayName("DELETE /api/zonas/{id}?targetZonaId=")
+    class DeleteWithTarget {
+
+        private Zona zona(String nombre, Sala sala, int columnas, int filas) {
+            Zona z = new Zona();
+            z.setNombre(nombre);
+            z.setSala(sala);
+            z.setColumnas(columnas);
+            z.setFilas(filas);
+            return zonaRepository.save(z);
+        }
+
+        private Planta planta(Zona zona, int col, int fila) {
+            Planta p = new Planta();
+            p.setNombre("Planta " + col + "-" + fila);
+            p.setUser(adminUser);
+            p.setCepa(testCepa);
+            p.setSala(zona.getSala());
+            p.setEtapa(NuevaEtapa.VEGETACION);
+            p.setZona(zona);
+            p.setColumnaEnZona(col);
+            p.setFilaEnZona(fila);
+            p = plantaRepository.save(p);
+            zona.getPlantas().add(p);
+            return p;
+        }
+
+        // Detach everything so the request loads the state from the database
+        private void flushAndClear() {
+            em.flush();
+            em.clear();
+        }
+
+        private void assertCell(Planta planta, Zona zona, int col, int fila, String ubicacion) {
+            Planta stored = plantaRepository.findById(planta.getId()).orElseThrow();
+            assertThat(stored.getZona().getId()).isEqualTo(zona.getId());
+            assertThat(stored.getColumnaEnZona()).isEqualTo(col);
+            assertThat(stored.getFilaEnZona()).isEqualTo(fila);
+            if (ubicacion != null) {
+                assertThat(stored.getUbicacion()).isEqualTo(ubicacion);
+            }
+        }
+
+        private void assertNothingChanged() {
+            flushAndClear();
+            assertThat(zonaRepository.findById(testZona.getId())).isPresent();
+            assertCell(testPlanta, testZona, 1, 2, "Zona-A-F3-C2");
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_grower", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("should keep the cell when it is free in the target and re-derive ubicacion")
+        void testKeepsCoordinates() throws Exception {
+            Zona target = zona("Zona B", testSala, 4, 4);
+            flushAndClear();
+
+            mockMvc.perform(delete("/api/zonas/{id}", testZona.getId())
+                            .param("targetZonaId", target.getId().toString()))
+                    .andExpect(status().isNoContent());
+
+            flushAndClear();
+            assertThat(zonaRepository.findById(testZona.getId())).isEmpty();
+            assertCell(testPlanta, target, 1, 2, "Zona-B-F3-C2");
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("should give colliding or out-of-bounds plants the first free cells by row then column")
+        void testRelocatesCollisions() throws Exception {
+            Planta free = planta(testZona, 1, 0);
+            Planta outOfBounds = planta(testZona, 3, 3);
+            Zona target = zona("Zona B", testSala, 2, 3);
+            Planta occupantA = planta(target, 1, 2); // same cell as testPlanta
+            Planta occupantB = planta(target, 0, 0);
+            flushAndClear();
+
+            mockMvc.perform(delete("/api/zonas/{id}", testZona.getId())
+                            .param("targetZonaId", target.getId().toString()))
+                    .andExpect(status().isNoContent());
+
+            flushAndClear();
+            assertCell(free, target, 1, 0, "Zona-B-F1-C2");
+            assertCell(testPlanta, target, 0, 1, "Zona-B-F2-C1");
+            assertCell(outOfBounds, target, 1, 1, "Zona-B-F2-C2");
+            assertCell(occupantA, target, 1, 2, null);
+            assertCell(occupantB, target, 0, 0, null);
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("should return 409 and change nothing when the plants do not fit")
+        void testNotEnoughCapacity() throws Exception {
+            Planta second = planta(testZona, 0, 0);
+            Zona target = zona("Zona B", testSala, 2, 1);
+            planta(target, 0, 0);
+            flushAndClear();
+
+            mockMvc.perform(delete("/api/zonas/{id}", testZona.getId())
+                            .param("targetZonaId", target.getId().toString()))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.timestamp").exists())
+                    .andExpect(jsonPath("$.status").value(409))
+                    .andExpect(jsonPath("$.error").value("ZONA_SIN_CAPACIDAD"))
+                    .andExpect(jsonPath("$.message").value("La zona Zona B tiene 1 celdas libres y hay 2 plantas para mover."))
+                    .andExpect(jsonPath("$.plantasAMover").value(2))
+                    .andExpect(jsonPath("$.celdasLibres").value(1))
+                    .andExpect(jsonPath("$.targetZonaId").value(target.getId()));
+
+            assertNothingChanged();
+            assertCell(second, testZona, 0, 0, null);
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("should return 400 for a target in another sala")
+        void testTargetInAnotherSala() throws Exception {
+            Sala otherSala = new Sala();
+            otherSala.setNombre("Otra Sala");
+            otherSala.setUser(adminUser);
+            otherSala.setTipoAmbiente(TipoAmbiente.INTERIOR);
+            otherSala = salaRepository.save(otherSala);
+            Zona target = zona("Zona B", otherSala, 4, 4);
+            flushAndClear();
+
+            mockMvc.perform(delete("/api/zonas/{id}", testZona.getId())
+                            .param("targetZonaId", target.getId().toString()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("La zona destino debe ser de la misma sala."));
+
+            assertNothingChanged();
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("should return 400 when the target is the zona being deleted")
+        void testTargetEqualsSource() throws Exception {
+            flushAndClear();
+
+            mockMvc.perform(delete("/api/zonas/{id}", testZona.getId())
+                            .param("targetZonaId", testZona.getId().toString()))
+                    .andExpect(status().isBadRequest());
+
+            assertNothingChanged();
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("should return 404 for a non-existent target")
+        void testTargetNotFound() throws Exception {
+            flushAndClear();
+
+            mockMvc.perform(delete("/api/zonas/{id}", testZona.getId())
+                            .param("targetZonaId", "99999999"))
+                    .andExpect(status().isNotFound());
+
+            assertNothingChanged();
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_lectura", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("should return 403 for a LECTURA collaborator")
+        void testForbiddenForReadOnlyCollaborator() throws Exception {
+            Zona target = zona("Zona B", testSala, 4, 4);
+            flushAndClear();
+
+            mockMvc.perform(delete("/api/zonas/{id}", testZona.getId())
+                            .param("targetZonaId", target.getId().toString()))
+                    .andExpect(status().isForbidden());
+
+            assertNothingChanged();
+        }
+
+        @Test
+        @DisplayName("findByIdForUpdate should take a pessimistic write lock")
+        void testLookupForUpdateLocks() throws Exception {
+            Lock lock = ZonaRepository.class.getMethod("findByIdForUpdate", Long.class)
+                    .getAnnotation(Lock.class);
+            assertThat(lock.value()).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
         }
     }
 

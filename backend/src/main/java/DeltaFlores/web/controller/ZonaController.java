@@ -3,6 +3,7 @@ package DeltaFlores.web.controller;
 import DeltaFlores.web.dto.PlantaDto;
 import DeltaFlores.web.dto.ZonaDto;
 import DeltaFlores.web.exception.ResourceNotFoundException;
+import DeltaFlores.web.exception.ZonaSinCapacidadException;
 import DeltaFlores.web.service.ZonaService;
 import jakarta.validation.Valid;
 import org.springframework.security.access.AccessDeniedException;
@@ -13,7 +14,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/zonas")
@@ -79,12 +83,23 @@ public class ZonaController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('GROWER', 'ADMIN', 'SUPER_ADMIN')")
-    public ResponseEntity<Void> deleteZona(@PathVariable Long id) {
-        log.info("Solicitud para eliminar zona ID: {}", id);
+    public ResponseEntity<?> deleteZona(@PathVariable Long id,
+                                        @RequestParam(required = false) Long targetZonaId) {
+        log.info("Solicitud para eliminar zona ID: {} (destino: {})", id, targetZonaId);
         try {
-            zonaService.deleteZona(id);
+            zonaService.deleteZona(id, targetZonaId);
             log.info("Zona con ID: {} eliminada con éxito.", id);
             return ResponseEntity.noContent().build();
+        } catch (ZonaSinCapacidadException e) {
+            log.warn("No se eliminó la zona {}: {}", id, e.getMessage());
+            Map<String, Object> body = errorBody(HttpStatus.CONFLICT, "ZONA_SIN_CAPACIDAD", e.getMessage());
+            body.put("plantasAMover", e.getPlantasAMover());
+            body.put("celdasLibres", e.getCeldasLibres());
+            body.put("targetZonaId", e.getTargetZonaId());
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+        } catch (IllegalArgumentException e) {
+            log.warn("Destino inválido al eliminar zona {}: {}", id, e.getMessage());
+            return ResponseEntity.badRequest().body(errorBody(HttpStatus.BAD_REQUEST, null, e.getMessage()));
         } catch (ResourceNotFoundException e) {
             log.warn("Zona con ID {} no encontrada para eliminar.", id);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
@@ -94,6 +109,17 @@ public class ZonaController {
             log.error("Error al eliminar zona ID {}: {}", id, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
+    }
+
+    private Map<String, Object> errorBody(HttpStatus status, String error, String message) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", LocalDateTime.now().toString());
+        body.put("status", status.value());
+        if (error != null) {
+            body.put("error", error);
+        }
+        body.put("message", message);
+        return body;
     }
 
     @GetMapping("/{zonaId}/plantas")

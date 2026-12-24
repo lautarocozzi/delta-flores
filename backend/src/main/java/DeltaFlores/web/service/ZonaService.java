@@ -8,6 +8,7 @@ import DeltaFlores.web.entities.Sala;
 import DeltaFlores.web.entities.TipoColaborador;
 import DeltaFlores.web.entities.Zona;
 import DeltaFlores.web.exception.ResourceNotFoundException;
+import DeltaFlores.web.exception.ZonaSinCapacidadException;
 import DeltaFlores.web.repository.PlantaRepository;
 import DeltaFlores.web.repository.SalaRepository;
 import DeltaFlores.web.repository.ZonaRepository;
@@ -18,6 +19,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -136,6 +140,24 @@ public class ZonaService {
 
     @Transactional
     public void deleteZona(Long id) {
+        deleteZona(id, null);
+    }
+
+    /**
+     * Deletes a zona. Without a target its plants become unplaced; with one they are all
+     * moved there, or nothing changes if they do not fit.
+     */
+    @Transactional
+    public void deleteZona(Long id, Long targetZonaId) {
+        if (targetZonaId == null) {
+            unplaceAndDelete(id);
+        } else {
+            relocateAndDelete(id, targetZonaId);
+        }
+        log.info("Zona con ID: {} eliminada con éxito.", id);
+    }
+
+    private void unplaceAndDelete(Long id) {
         Zona zona = zonaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + id));
         salaService.checkAccess(zona.getSala(), TipoColaborador.EDITOR);
@@ -151,7 +173,76 @@ public class ZonaService {
         }
 
         zonaRepository.delete(zona);
-        log.info("Zona con ID: {} eliminada con éxito.", id);
+    }
+
+    private record Celda(Integer columna, Integer fila) {}
+
+    private void relocateAndDelete(Long id, Long targetZonaId) {
+        // Lock both rows in ascending id order so concurrent relocations cannot deadlock
+        Zona first = lockZona(Math.min(id, targetZonaId));
+        Zona second = id.equals(targetZonaId) ? first : lockZona(Math.max(id, targetZonaId));
+        Zona origen = first.getId().equals(id) ? first : second;
+        Zona target = first.getId().equals(targetZonaId) ? first : second;
+
+        salaService.checkAccess(origen.getSala(), TipoColaborador.EDITOR);
+        if (id.equals(targetZonaId)) {
+            throw new IllegalArgumentException("La zona destino no puede ser la zona que se borra.");
+        }
+        if (!origen.getSala().getId().equals(target.getSala().getId())) {
+            throw new IllegalArgumentException("La zona destino debe ser de la misma sala.");
+        }
+        salaService.checkAccess(target.getSala(), TipoColaborador.EDITOR);
+
+        List<Planta> plantas = origen.getPlantas().stream()
+                .sorted(Comparator
+                        .comparing(Planta::getFilaEnZona, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(Planta::getColumnaEnZona, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(Planta::getId))
+                .collect(Collectors.toList());
+
+        // Free cells of the target, ordered by row then column
+        Set<Celda> libres = new LinkedHashSet<>();
+        for (int fila = 0; fila < target.getFilas(); fila++) {
+            for (int columna = 0; columna < target.getColumnas(); columna++) {
+                libres.add(new Celda(columna, fila));
+            }
+        }
+        target.getPlantas().forEach(p -> libres.remove(new Celda(p.getColumnaEnZona(), p.getFilaEnZona())));
+
+        // Checked before any mutation: there are no partial moves
+        if (plantas.size() > libres.size()) {
+            throw new ZonaSinCapacidadException(target.getNombre(), plantas.size(), libres.size(), targetZonaId);
+        }
+
+        // First pass: plants whose (columna, fila) is free in the target keep it
+        List<Planta> sinCelda = new ArrayList<>();
+        for (Planta planta : plantas) {
+            Celda actual = new Celda(planta.getColumnaEnZona(), planta.getFilaEnZona());
+            if (libres.remove(actual)) {
+                moveTo(planta, target, actual);
+            } else {
+                sinCelda.add(planta);
+            }
+        }
+        // Second pass: the rest take the first free cells
+        Iterator<Celda> siguientes = libres.iterator();
+        sinCelda.forEach(planta -> moveTo(planta, target, siguientes.next()));
+
+        plantaRepository.saveAll(plantas);
+        zonaRepository.delete(origen);
+        log.info("{} plantas movidas de la zona {} a la zona {}", plantas.size(), id, targetZonaId);
+    }
+
+    private Zona lockZona(Long id) {
+        return zonaRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + id));
+    }
+
+    private void moveTo(Planta planta, Zona target, Celda celda) {
+        planta.setZona(target);
+        planta.setColumnaEnZona(celda.columna());
+        planta.setFilaEnZona(celda.fila());
+        planta.setUbicacion(DtoMapper.derivarUbicacion(planta));
     }
 
     @Transactional(readOnly = true)
