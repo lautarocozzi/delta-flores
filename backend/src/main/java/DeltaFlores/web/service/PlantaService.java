@@ -133,7 +133,7 @@ public class PlantaService {
         // Handle zona assignment and auto-generate ubicacion
         Zona zona = null;
         if (plantaDto.getZonaId() != null) {
-            zona = zonaRepository.findById(plantaDto.getZonaId())
+            zona = zonaRepository.findByIdForUpdate(plantaDto.getZonaId())
                     .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + plantaDto.getZonaId()));
 
             // Validate column/row within bounds
@@ -256,7 +256,7 @@ public class PlantaService {
         // Handle zona assignment
         Zona zona = null;
         if (plantaDto.getZonaId() != null) {
-            zona = zonaRepository.findById(plantaDto.getZonaId())
+            zona = zonaRepository.findByIdForUpdate(plantaDto.getZonaId())
                     .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + plantaDto.getZonaId()));
 
             // Validate column/row within bounds
@@ -301,7 +301,7 @@ public class PlantaService {
         checkOwnership(planta);
 
         if (zonaId != null) {
-            Zona zona = zonaRepository.findById(zonaId)
+            Zona zona = zonaRepository.findByIdForUpdate(zonaId)
                     .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + zonaId));
 
             if (columna == null || fila == null) {
