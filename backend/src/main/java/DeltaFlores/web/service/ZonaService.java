@@ -158,8 +158,7 @@ public class ZonaService {
     }
 
     private void unplaceAndDelete(Long id) {
-        Zona zona = zonaRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + id));
+        Zona zona = lockZona(id);
         salaService.checkAccess(zona.getSala(), TipoColaborador.EDITOR);
 
         // Disassociate all plantas that reference this zona
