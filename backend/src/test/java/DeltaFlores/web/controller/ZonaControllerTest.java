@@ -496,6 +496,8 @@ class ZonaControllerTest {
         void testRelocatesCollisions() throws Exception {
             Planta free = planta(testZona, 1, 0);
             Planta outOfBounds = planta(testZona, 3, 3);
+            // Processed first and colliding: its first free cell is the one "free" must keep
+            Planta early = planta(testZona, 0, 0);
             Zona target = zona("Zona B", testSala, 2, 3);
             Planta occupantA = planta(target, 1, 2); // same cell as testPlanta
             Planta occupantB = planta(target, 0, 0);
@@ -507,8 +509,9 @@ class ZonaControllerTest {
 
             flushAndClear();
             assertCell(free, target, 1, 0, "Zona-B-F1-C2");
-            assertCell(testPlanta, target, 0, 1, "Zona-B-F2-C1");
-            assertCell(outOfBounds, target, 1, 1, "Zona-B-F2-C2");
+            assertCell(early, target, 0, 1, "Zona-B-F2-C1");
+            assertCell(testPlanta, target, 1, 1, "Zona-B-F2-C2");
+            assertCell(outOfBounds, target, 0, 2, "Zona-B-F3-C1");
             assertCell(occupantA, target, 1, 2, null);
             assertCell(occupantB, target, 0, 0, null);
         }
