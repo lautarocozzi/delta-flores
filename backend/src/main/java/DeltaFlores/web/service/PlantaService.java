@@ -19,6 +19,8 @@ import DeltaFlores.web.repository.UserRepository;
 import DeltaFlores.web.repository.ZonaRepository;
 import DeltaFlores.web.security.CustomUserDetails;
 import DeltaFlores.web.utils.DtoMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,7 +30,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Log4j2
 @Service
@@ -43,6 +47,9 @@ public class PlantaService {
     private final SalaRepository salaRepository;
     private final ZonaRepository zonaRepository;
     private final FavoriteRepository favoriteRepository;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     // --- Security & Helper Methods ---
 
@@ -93,6 +100,29 @@ public class PlantaService {
                 .anyMatch(role -> role.getAuthority().equals("ROLE_ADMIN") || role.getAuthority().equals("ROLE_SUPER_ADMIN"));
     }
 
+    /**
+     * Locks the plant's current zona and the destination one (ascending id order, as relocation does)
+     * and reloads the plant, so a move is decided on committed state.
+     */
+    private void lockZonasAndRefresh(Planta planta, Long destinoId) {
+        Long actualId = zonaIdOf(planta);
+        Stream.of(actualId, destinoId).filter(Objects::nonNull).distinct().sorted()
+                .forEach(zonaRepository::findByIdForUpdate);
+        entityManager.refresh(planta);
+        // A relocation may have committed while we waited: lock the zona the plant is in now
+        while (!Objects.equals(actualId, zonaIdOf(planta))) {
+            actualId = zonaIdOf(planta);
+            if (actualId != null) {
+                zonaRepository.findByIdForUpdate(actualId);
+            }
+            entityManager.refresh(planta);
+        }
+    }
+
+    private Long zonaIdOf(Planta planta) {
+        return planta.getZona() != null ? planta.getZona().getId() : null;
+    }
+
     // --- CRUD Methods ---
 
     @Transactional
@@ -133,7 +163,7 @@ public class PlantaService {
         // Handle zona assignment and auto-generate ubicacion
         Zona zona = null;
         if (plantaDto.getZonaId() != null) {
-            zona = zonaRepository.findById(plantaDto.getZonaId())
+            zona = zonaRepository.findByIdForUpdate(plantaDto.getZonaId())
                     .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + plantaDto.getZonaId()));
 
             // Validate column/row within bounds
@@ -233,6 +263,7 @@ public class PlantaService {
         Planta existingPlanta = plantaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Planta no encontrada con id: " + id));
         checkOwnership(existingPlanta);
+        lockZonasAndRefresh(existingPlanta, plantaDto.getZonaId());
 
         // Fetch Cepa and check authorization
         Cepa cepa = cepaRepository.findById(plantaDto.getCepaId())
@@ -256,7 +287,7 @@ public class PlantaService {
         // Handle zona assignment
         Zona zona = null;
         if (plantaDto.getZonaId() != null) {
-            zona = zonaRepository.findById(plantaDto.getZonaId())
+            zona = zonaRepository.findByIdForUpdate(plantaDto.getZonaId())
                     .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + plantaDto.getZonaId()));
 
             // Validate column/row within bounds
@@ -299,9 +330,10 @@ public class PlantaService {
         Planta planta = plantaRepository.findById(plantaId)
                 .orElseThrow(() -> new ResourceNotFoundException("Planta no encontrada con id: " + plantaId));
         checkOwnership(planta);
+        lockZonasAndRefresh(planta, zonaId);
 
         if (zonaId != null) {
-            Zona zona = zonaRepository.findById(zonaId)
+            Zona zona = zonaRepository.findByIdForUpdate(zonaId)
                     .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + zonaId));
 
             if (columna == null || fila == null) {

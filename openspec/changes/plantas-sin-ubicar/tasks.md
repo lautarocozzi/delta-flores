@@ -50,12 +50,12 @@ Forecast: 200-250 líneas, riesgo Bajo.
 
 Rama: `feat/plantas-sin-ubicar-2a-borrado-backend`
 
-- [ ] 2a.1 `ZonaRepository`: `findByIdForUpdate` (`PESSIMISTIC_WRITE`). `ZD-3`
-- [ ] 2a.2 `ZonaSinCapacidadException` (nuevo) con `plantasAMover`, `celdasLibres`, `targetZonaId`. `ZD-3`
-- [ ] 2a.3 `ZonaService.deleteZona(id, targetZonaId)`: lock en orden de id, validaciones y `checkAccess(EDITOR)` en ambas salas, pasada 1 conserva coords, pasada 2 primeras libres, chequeo de capacidad antes de mutar; el de 1 argumento delega con `null`. `ZD-1`, `ZD-2`, `ZD-4`
-- [ ] 2a.4 `PlantaService`: lock sobre la zona destino en `createPlanta`, `updatePlanta`, `updateUbicacion`. `UP-6`
-- [ ] 2a.5 `ZonaController`: `@RequestParam(required=false) targetZonaId`, `ResponseEntity<?>`; 409 `ZONA_SIN_CAPACIDAD` con body, 400 otra sala o destino igual, 404/403 como hoy. `ZD-3`, `ZD-4`
-- [ ] 2a.6 `ZonaControllerTest`: `@Nested DeleteWithTarget` (conserva coords, colisión, 409 sin cambios, otra sala 400, destino=origen 400, inexistente 404, LECTURA 403). `ZD-1`-`ZD-4`
+- [x] 2a.1 `ZonaRepository`: `findByIdForUpdate` (`PESSIMISTIC_WRITE`). `ZD-3`
+- [x] 2a.2 `ZonaSinCapacidadException` (nuevo) con `plantasAMover`, `celdasLibres`, `targetZonaId`. `ZD-3`
+- [x] 2a.3 `ZonaService.deleteZona(id, targetZonaId)`: lock en orden de id, validaciones y `checkAccess(EDITOR)` en ambas salas, pasada 1 conserva coords, pasada 2 primeras libres, chequeo de capacidad antes de mutar; el de 1 argumento delega con `null`. `ZD-1`, `ZD-2`, `ZD-4`
+- [x] 2a.4 `PlantaService`: lock sobre la zona destino en `createPlanta`, `updatePlanta`, `updateUbicacion`. `UP-6`
+- [x] 2a.5 `ZonaController`: `@RequestParam(required=false) targetZonaId`, `ResponseEntity<?>`; 409 `ZONA_SIN_CAPACIDAD` con body, 400 otra sala o destino igual, 404/403 como hoy. `ZD-3`, `ZD-4`
+- [x] 2a.6 `ZonaControllerTest`: `@Nested DeleteWithTarget` (conserva coords, colisión, 409 sin cambios, otra sala 400, destino=origen 400, inexistente 404, LECTURA 403). `ZD-1`-`ZD-4`
 
 Verificación: `-Dtest=ZonaControllerTest`.
 Commits: `feat(backend): borrar zona moviendo plantas a zona destino`; `test(backend): casos de borrado con destino`.
