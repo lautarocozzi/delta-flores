@@ -123,6 +123,12 @@ public class PlantaService {
         return planta.getZona() != null ? planta.getZona().getId() : null;
     }
 
+    private void checkZonaInSala(Zona zona, Long salaId) {
+        if (!zona.getSala().getId().equals(salaId)) {
+            throw new IllegalArgumentException("La zona no pertenece a la sala de la planta.");
+        }
+    }
+
     // --- CRUD Methods ---
 
     @Transactional
@@ -165,6 +171,7 @@ public class PlantaService {
         if (plantaDto.getZonaId() != null) {
             zona = zonaRepository.findByIdForUpdate(plantaDto.getZonaId())
                     .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + plantaDto.getZonaId()));
+            checkZonaInSala(zona, sala.getId());
 
             // Validate column/row within bounds
             if (plantaDto.getColumnaEnZona() == null || plantaDto.getFilaEnZona() == null) {
@@ -289,6 +296,7 @@ public class PlantaService {
         if (plantaDto.getZonaId() != null) {
             zona = zonaRepository.findByIdForUpdate(plantaDto.getZonaId())
                     .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + plantaDto.getZonaId()));
+            checkZonaInSala(zona, sala.getId());
 
             // Validate column/row within bounds
             if (plantaDto.getColumnaEnZona() == null || plantaDto.getFilaEnZona() == null) {
@@ -335,6 +343,7 @@ public class PlantaService {
         if (zonaId != null) {
             Zona zona = zonaRepository.findByIdForUpdate(zonaId)
                     .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con id: " + zonaId));
+            checkZonaInSala(zona, planta.getSala().getId());
 
             if (columna == null || fila == null) {
                 throw new IllegalArgumentException("Columna y fila son requeridas cuando se asigna una zona.");
