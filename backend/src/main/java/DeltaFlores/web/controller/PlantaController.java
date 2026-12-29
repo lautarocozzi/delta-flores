@@ -36,6 +36,9 @@ public class PlantaController {
         } catch (AccessDeniedException e) {
             log.warn("\n\n[Capa Controller] ⚠️ Acceso denegado al crear planta: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        } catch (IllegalArgumentException e) {
+            log.warn("\n\n[Capa Controller] ⚠️ Argumento inválido al crear planta: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         } catch (Exception e) {
             log.error("\n\n[Capa Controller] ❌ Error inesperado al crear planta {}: {}", plantaDto.getNombre(), e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
@@ -103,6 +106,9 @@ public class PlantaController {
         } catch (AccessDeniedException e) {
             log.warn("\n\n[Capa Controller] ⚠️ Acceso denegado al actualizar planta ID {}: {}", id, e.getMessage());
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        } catch (IllegalArgumentException e) {
+            log.warn("\n\n[Capa Controller] ⚠️ Argumento inválido al actualizar planta ID {}: {}", id, e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
         } catch (Exception e) {
             log.error("\n\n[Capa Controller] ❌ Error al actualizar planta con ID {}: {}", id, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();

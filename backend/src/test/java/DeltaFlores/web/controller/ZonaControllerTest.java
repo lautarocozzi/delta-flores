@@ -686,6 +686,34 @@ class ZonaControllerTest {
 
         @Test
         @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
+        @DisplayName("should return 400 when assigning a plant to a zona of another sala")
+        void testAssignToZonaOfAnotherSala() throws Exception {
+            Sala otherSala = new Sala();
+            otherSala.setNombre("Sala ajena");
+            otherSala.setUser(outsiderUser);
+            otherSala.setTipoAmbiente(TipoAmbiente.INTERIOR);
+            otherSala = salaRepository.save(otherSala);
+            Zona foreign = new Zona();
+            foreign.setNombre("Zona B");
+            foreign.setSala(otherSala);
+            foreign.setColumnas(4);
+            foreign.setFilas(4);
+            foreign = zonaRepository.save(foreign);
+            String body = objectMapper.writeValueAsString(plantaDto(null, foreign.getId(), 0, 0));
+
+            mockMvc.perform(put("/api/plantas/{id}/ubicacion", testPlanta.getId())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"zonaId\":" + foreign.getId() + ",\"columna\":0,\"fila\":0}"))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(post("/api/plantas").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(put("/api/plantas/{id}", testPlanta.getId())
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @WithUserDetails(value = "zona_test_admin", userDetailsServiceBeanName = "userService", setupBefore = TestExecutionEvent.TEST_EXECUTION)
         @DisplayName("updateUbicacion(null) keeps the stored ubicacion column")
         void testUnassignKeepsUbicacion() throws Exception {
             MvcResult res = mockMvc.perform(put("/api/plantas/{id}/ubicacion", testPlanta.getId())
